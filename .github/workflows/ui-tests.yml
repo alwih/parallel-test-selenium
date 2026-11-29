@@ -36,3 +36,42 @@ jobs:
         run: |
           mkdir -p target
           ./mvnw -B -ntp test 2>&1 | tee target/mvn.log
+      - name: Write the job summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### UI tests in ${BROWSER}"
+            echo
+            if [ -f target/mvn.log ]; then
+              echo '```'
+              grep -E '^[0-9]+ scenarios? \(' target/mvn.log | tail -n 1 || echo "No Cucumber summary in the log"
+              grep -E '^\[[A-Za-z]+\] FAILED ' target/mvn.log | cut -c1-300 || true
+              echo '```'
+            else
+              echo "No Maven log: the build did not start."
+            fi
+            echo
+            echo "Browsers on this runner:"
+            echo '```'
+            google-chrome --version
+            firefox --version
+            microsoft-edge --version
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -f target/mvn.log ]; then
+            grep -E '^\[[A-Za-z]+\] FAILED ' target/mvn.log | cut -c1-300 | head -n 10 | while IFS= read -r line; do
+              echo "::error title=Scenario failed::${line//%/%25}"
+            done || true
+          fi
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ matrix.browser }}
+          path: |
+            target/allure-results
+            target/surefire-reports
+            target/mvn.log
+          if-no-files-found: warn
+          retention-days: 14
