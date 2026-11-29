@@ -1,0 +1,50 @@
+# Selenium Grid for the UI tests. Run: docker compose up -d --wait
+# Ports are bound to 127.0.0.1 only: a Grid has no login, so anyone who can reach it can start a browser.
+x-node: &node
+  depends_on:
+    hub:
+      condition: service_healthy
+  shm_size: "2gb"
+  environment: &node-env
+    SE_EVENT_BUS_HOST: hub
+    SE_EVENT_BUS_PUBLISH_PORT: "4442"
+    SE_EVENT_BUS_SUBSCRIBE_PORT: "4443"
+
+services:
+  hub:
+    image: selenium/hub:4.54.0-20261124
+    ports:
+      - "127.0.0.1:4444:4444"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4444/wd/hub/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  chrome:
+    <<: *node
+    image: selenium/node-chrome:4.54.0-20261124
+    environment:
+      <<: *node-env
+      SE_NODE_MAX_SESSIONS: "4"
+      SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
+
+  firefox:
+    <<: *node
+    image: selenium/node-firefox:4.54.0-20261124
+    environment:
+      <<: *node-env
+      SE_NODE_MAX_SESSIONS: "2"
+      SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
+
+  # Edge has no Linux arm64 image. On an amd64 machine start it with --profile edge. On Apple Silicon it runs
+  # under emulation and the browser exits at session start (checked with Colima), so leave it off there.
+  edge:
+    <<: *node
+    image: selenium/node-edge:4.54.0-20261124
+    platform: linux/amd64
+    profiles: ["edge"]
+    environment:
+      <<: *node-env
+      SE_NODE_MAX_SESSIONS: "2"
+      SE_NODE_OVERRIDE_MAX_SESSIONS: "true"
