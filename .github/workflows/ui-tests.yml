@@ -28,8 +28,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pull requests and pushes run Chrome. The nightly and the manual run use all three browsers.
-        browser: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["chrome","firefox","edge"]' || '["chrome"]') }}
+        # Pull requests and pushes run Firefox: headless Chrome has windows in which its clicks do nothing (see the README),
+        # and that would make a pull request red for no reason. The nightly and the manual run use all three browsers.
+        browser: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["chrome","firefox","edge"]' || '["firefox"]') }}
     env:
       BROWSER: ${{ matrix.browser }}
       HEADLESS: "true"

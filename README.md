@@ -15,7 +15,7 @@ parallel-test-selenium/
 ├── mvnw, mvnw.cmd                         # Maven wrapper scripts (macOS/Linux, Windows)
 ├── pom.xml                                # Maven build: Selenium 4.52, TestNG 7.12, Cucumber 8.0, Allure 3.1, Java 17
 ├── .github/workflows/
-│   └── ui-tests.yml                       # GitHub Actions: Chrome on every pull request, three browsers every night
+│   └── ui-tests.yml                       # GitHub Actions: Firefox on every pull request, three browsers every night
 ├── docker-compose.yml                     # Selenium Grid: a hub with a Chrome and a Firefox node (Edge behind a profile)
 ├── testng.xml                             # Suite: config unit tests, then the Cucumber scenarios (4 at a time)
 ├── testng-cross-browser.xml               # Suite: the Cucumber scenarios in Chrome, Firefox and Edge at once (2 each)
@@ -253,7 +253,7 @@ docker compose down
 
 [ui-tests.yml](.github/workflows/ui-tests.yml) runs the suite on GitHub's `ubuntu-latest` machines, which already have Chrome, Firefox and Edge. It needs no secrets.
 
-- **On every pull request and every push to `main`:** one job, `test (chrome)`: the unit tests and the default scenarios in headless Chrome. The same as `./mvnw test -Dheadless=true`. It takes one to two minutes. A newer push to the same pull request cancels the older run.
+- **On every pull request and every push to `main`:** one job, `test (firefox)`: the unit tests and the default scenarios in headless Firefox. The same as `./mvnw test -Dbrowser=firefox -Dheadless=true`. A newer push to the same pull request cancels the older run. It is Firefox and not Chrome because headless Chrome sometimes has windows of a few minutes in which its clicks do nothing (see the troubleshooting entry below), and a pull request would turn red for no reason. Chrome still runs every night.
 - **Every night (20:17 UTC, 03:17 in Jakarta) and on demand:** one job per browser, `test (chrome)`, `test (firefox)` and `test (edge)`, each on its own machine. A failing browser doesn't stop the others. On demand means the **Run workflow** button on the Actions tab. Its optional `tags` field takes a Cucumber tag expression, for example `@smoke`. The scenarios tagged `@known_issue` or `@wip` stay out, whatever you type.
 - **Why one job per browser and not the cross-browser suite:** each browser gets a whole machine, and a failure names its job. `testng-cross-browser.xml` would put six browsers on one runner. That suite is for your own machine.
 - **Results:** every job uploads an artifact `results-<browser>` (kept 14 days) with the Allure results, the surefire reports and the Maven output. A failed scenario's screenshot and page URL are in the Allure results. The job summary shows the Cucumber summary, the `[browser] FAILED` lines and the browser versions of that machine. Failed scenarios also show as annotations on the run page.
@@ -365,7 +365,7 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 - The Docker VM is out of memory. Give Colima more (`colima stop`, then `colima start --cpu 4 --memory 8` or more), or run fewer at once.
 
 **A GitHub Actions run is red?**
-- Open the run, then the job summary: the `[browser] FAILED` lines name the scenarios. Download `results-<browser>` for the screenshot. If the failures are cart or checkout scenarios in Chrome that click on something that doesn't react, it is probably the click problem described in the entry about a click that did nothing, and Firefox passes in the same minutes. Wait a few minutes and use **Re-run all jobs**.
+- Open the run, then the job summary: the `[browser] FAILED` lines name the scenarios. Download `results-<browser>` for the screenshot. If the failures are cart or checkout scenarios in Chrome (a nightly run) that click on something that doesn't react, it is probably the click problem described in the entry about a click that did nothing, and Firefox passes in the same minutes. Wait a few minutes and use **Re-run all jobs**. A red `test (firefox)` on a pull request is not that problem: look at the failing scenario.
 
 **A scenario failed but has no `[browser] FAILED` line?**
 - The log line needs a running browser. When a browser fails to start, the scenario fails with the start error (for example `NoSuchDriverException`) and prints no line.
