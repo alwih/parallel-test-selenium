@@ -2,9 +2,13 @@ package io.github.alwih.selenium.driver;
 
 import io.github.alwih.selenium.config.Config;
 import java.io.File;
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URL;
 import java.util.List;
 import java.util.Map;
 import org.openqa.selenium.Dimension;
+import org.openqa.selenium.MutableCapabilities;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.chrome.ChromeDriverService;
@@ -15,6 +19,7 @@ import org.openqa.selenium.edge.EdgeOptions;
 import org.openqa.selenium.firefox.FirefoxDriver;
 import org.openqa.selenium.firefox.FirefoxOptions;
 import org.openqa.selenium.firefox.GeckoDriverService;
+import org.openqa.selenium.remote.RemoteWebDriver;
 import org.openqa.selenium.remote.service.DriverFinder;
 
 final class DriverFactory {
@@ -36,14 +41,43 @@ final class DriverFactory {
         if (finder == null) {
             throw new IllegalArgumentException("Unsupported browser '" + browser + "', use chrome, firefox or edge");
         }
+        String gridUrl = Config.get("grid.url").trim();
+        WebDriver driver = gridUrl.isEmpty() ? local(browser, finder) : remote(browser, gridUrl);
+        driver.manage().window().setSize(WINDOW_SIZE);
+        return driver;
+    }
+
+    // The nodes of a Grid have their own browsers and drivers, so nothing is looked up on this machine
+    private static WebDriver remote(String browser, String gridUrl) {
+        List<String> args = headlessArgs();
+        MutableCapabilities options = switch (browser) {
+            case "chrome" -> new ChromeOptions().addArguments(args);
+            case "firefox" -> new FirefoxOptions().addArguments(args);
+            case "edge" -> new EdgeOptions().addArguments(args);
+            default -> throw new IllegalStateException("No options for " + browser);
+        };
+        URL url;
+        try {
+            url = URI.create(gridUrl).toURL();
+        } catch (MalformedURLException | IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid grid.url '" + gridUrl + "'", e);
+        }
+        return new RemoteWebDriver(url, options);
+    }
+
+    private static List<String> headlessArgs() {
+        return Boolean.parseBoolean(Config.get("headless")) ? List.of("--headless") : List.of();
+    }
+
+    private static WebDriver local(String browser, DriverFinder finder) {
         File driverPath;
         String browserPath;
         synchronized (finder) {
             driverPath = new File(finder.getDriverPath());
             browserPath = finder.hasBrowserPath() ? finder.getBrowserPath() : null;
         }
-        List<String> args = Boolean.parseBoolean(Config.get("headless")) ? List.of("--headless") : List.of();
-        WebDriver driver = switch (browser) {
+        List<String> args = headlessArgs();
+        return switch (browser) {
             case "chrome" -> {
                 ChromeOptions options = new ChromeOptions().addArguments(args);
                 if (browserPath != null) {
@@ -67,7 +101,5 @@ final class DriverFactory {
             }
             default -> throw new IllegalStateException("No driver for " + browser);
         };
-        driver.manage().window().setSize(WINDOW_SIZE);
-        return driver;
     }
 }
