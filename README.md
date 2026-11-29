@@ -1,8 +1,10 @@
 # Parallel Selenium Testing
 
+[![UI tests](https://github.com/alwih/parallel-test-selenium/actions/workflows/ui-tests.yml/badge.svg)](https://github.com/alwih/parallel-test-selenium/actions/workflows/ui-tests.yml)
+
 A UI test project in Java that runs **Cucumber** scenarios in parallel on **TestNG** with Selenium WebDriver, built with **Maven**. The site under test is [SauceDemo](https://www.saucedemo.com), a demo shop made for test automation.
 
-Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. The browsers can also run on a Selenium Grid in Docker instead of on your machine. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails.
+Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. The browsers can also run on a Selenium Grid in Docker instead of on your machine. GitHub Actions runs the suite on every pull request, and every night in all three browsers. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails.
 
 ## Project Structure
 
@@ -12,6 +14,8 @@ parallel-test-selenium/
 │   └── maven-wrapper.properties           # Maven version used by ./mvnw (3.10.0)
 ├── mvnw, mvnw.cmd                         # Maven wrapper scripts (macOS/Linux, Windows)
 ├── pom.xml                                # Maven build: Selenium 4.52, TestNG 7.12, Cucumber 8.0, Allure 3.1, Java 17
+├── .github/workflows/
+│   └── ui-tests.yml                       # GitHub Actions: Chrome on every pull request, three browsers every night
 ├── docker-compose.yml                     # Selenium Grid: a hub with a Chrome and a Firefox node (Edge behind a profile)
 ├── testng.xml                             # Suite: config unit tests, then the Cucumber scenarios (4 at a time)
 ├── testng-cross-browser.xml               # Suite: the Cucumber scenarios in Chrome, Firefox and Edge at once (2 each)
@@ -112,7 +116,7 @@ The default Colima VM has 2 GB of memory, which is too little for several browse
 ./mvnw test
 ```
 
-Maven Surefire runs the suite in [testng.xml](testng.xml). It runs the settings unit tests first (they need no browser), then `CucumberRunner`, which runs every scenario in [src/test/resources/features](src/test/resources/features) except the ones tagged `@known_issue` or `@wip` (see Tags below). The runner hands scenarios to TestNG through a parallel DataProvider, so they run on separate threads, up to 4 at once (`data-provider-thread-count` in `testng.xml`). Each scenario opens its own browser before it starts and quits it when it ends, even when the scenario fails. At the end, Cucumber prints a summary: scenario and step counts (the before and after hooks count as steps), and the feature line and error of each failed scenario. A run takes a few seconds once the browser and driver are downloaded.
+Maven Surefire runs the suite in [testng.xml](testng.xml). It runs the settings unit tests first (they need no browser), then `CucumberRunner`, which runs every scenario in [src/test/resources/features](src/test/resources/features) except the ones tagged `@known_issue` or `@wip` (see Tags below). The runner hands scenarios to TestNG through a parallel DataProvider, so they run on separate threads, up to 4 at once (`data-provider-thread-count` in `testng.xml`). Each scenario opens its own browser before it starts and quits it when it ends, even when the scenario fails. At the end, Cucumber prints a summary: scenario and step counts (the before and after hooks count as steps), and the feature line and error of each failed scenario. A default run takes about a minute once the browser and driver are downloaded (times below).
 
 After each scenario the hook prints one line, before it quits the browser:
 
@@ -202,15 +206,15 @@ To run only the settings unit tests, or only the scenarios:
 - **Use `-Dheadless=true`** unless you want to watch six windows open.
 - `ConfigTest` is only in `testng.xml`, so this suite runs scenarios only.
 
-Times on one laptop, headless, with browsers and drivers already downloaded, measured when the suite had only the 9 login scenarios. Each is the median of 3 runs (range in brackets) of Maven's `Time elapsed`, which includes the unit tests:
+Times on one laptop (10 cores, with other programs running), headless, with browsers and drivers already downloaded, for the 36 default scenarios. Each is the median of 3 runs after one discarded warm-up run (range in brackets) of Maven's `Time elapsed`, which includes the unit tests:
 
 | Run | Scenarios | Time |
 |---|---|---|
-| Chrome, 1 scenario at a time (`-Ddataproviderthreadcount=1`) | 9 | 12.1 s (11.8–14.3 s) |
-| Chrome, 4 at a time (`./mvnw test -Dheadless=true`) | 9 | 7.0 s (6.6–8.2 s) |
-| Chrome, Firefox and Edge, 2 at a time each (6 browsers) | 27 | 35.8 s (32.6–37.2 s) |
+| Chrome, 1 scenario at a time (`-Ddataproviderthreadcount=1`) | 36 | 61.9 s (59.8–68.0 s) |
+| Chrome, 4 at a time (`./mvnw test -Dheadless=true`) | 36 | 51.0 s (46.3–60.3 s) |
+| Chrome, Firefox and Edge, 2 at a time each (6 browsers) | 108 | 213.4 s (201.7–231.5 s) |
 
-Four at a time is about 1.7 times faster than one at a time for Chrome. The cross-browser run does three times the scenarios in about five times the time of the 4-thread Chrome run, so it isn't a speedup; its time is set by Firefox and Edge, which start more slowly than Chrome (one run each at 4 threads, 9 scenarios: Firefox 16.1 s, Edge 12.5 s). Times change from run to run and depend on the machine and the network.
+Four at a time was only about 1.2 times faster than one at a time here. The laptop was busy with other work, and the same 4-at-a-time run took between 34 and 60 seconds on the same day, so don't read a precise factor from these numbers. The cross-browser run does three times the scenarios in about four times the time of the 4-at-a-time Chrome run, so it isn't a speedup. Its time is set by Firefox and Edge, which start more slowly than Chrome. Times change from run to run and depend on the machine and the network.
 
 Every browser opens at 1366×768, headless or not, so pages lay out the same way in both modes. The after-scenario hook always runs and quits only a browser that actually started, so a browser that fails to start shows its real error.
 
@@ -244,6 +248,17 @@ docker compose down
 - **A Grid on your laptop isn't faster than local browsers.** It uses the same CPU and memory. What it gives you is separation from your own browsers, and the way to add machines: nodes on other computers register with the same hub.
 - **The Grid is open to anyone who can reach it.** It has no login, so the compose file publishes the hub only on `127.0.0.1`.
 - To watch a node's browser, publish the node's port 7900 and open it in a browser (the noVNC password is `secret`). Add it only while debugging.
+
+### In GitHub Actions
+
+[ui-tests.yml](.github/workflows/ui-tests.yml) runs the suite on GitHub's `ubuntu-latest` machines, which already have Chrome, Firefox and Edge. It needs no secrets.
+
+- **On every pull request and every push to `main`:** one job, `test (chrome)`: the unit tests and the default scenarios in headless Chrome. The same as `./mvnw test -Dheadless=true`. It takes one to two minutes. A newer push to the same pull request cancels the older run.
+- **Every night (20:17 UTC, 03:17 in Jakarta) and on demand:** one job per browser, `test (chrome)`, `test (firefox)` and `test (edge)`, each on its own machine. A failing browser doesn't stop the others. On demand means the **Run workflow** button on the Actions tab. Its optional `tags` field takes a Cucumber tag expression, for example `@smoke`. The scenarios tagged `@known_issue` or `@wip` stay out, whatever you type.
+- **Why one job per browser and not the cross-browser suite:** each browser gets a whole machine, and a failure names its job. `testng-cross-browser.xml` would put six browsers on one runner. That suite is for your own machine.
+- **Results:** every job uploads an artifact `results-<browser>` (kept 14 days) with the Allure results, the surefire reports and the Maven output. A failed scenario's screenshot and page URL are in the Allure results. The job summary shows the Cucumber summary, the `[browser] FAILED` lines and the browser versions of that machine. Failed scenarios also show as annotations on the run page.
+- **A red run isn't retried.** Read the summary first, then the artifact. The runner's browsers update every week or so, so a nightly failure with no code change can be a new browser version.
+- **Edge needs one setting on the runner.** Ubuntu 24.04 blocks the sandbox Edge uses, so the workflow turns that block off (`sysctl`) before the tests. The browsers keep their sandbox.
 
 ### Reports
 
@@ -349,6 +364,9 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 **Grid sessions crash or the browsers vanish when many run at once?**
 - The Docker VM is out of memory. Give Colima more (`colima stop`, then `colima start --cpu 4 --memory 8` or more), or run fewer at once.
 
+**A GitHub Actions run is red?**
+- Open the run, then the job summary: the `[browser] FAILED` lines name the scenarios. Download `results-<browser>` for the screenshot. If the failures are cart or checkout scenarios in Chrome that click on something that doesn't react, it is probably the click problem described in the entry about a click that did nothing, and Firefox passes in the same minutes. Wait a few minutes and use **Re-run all jobs**.
+
 **A scenario failed but has no `[browser] FAILED` line?**
 - The log line needs a running browser. When a browser fails to start, the scenario fails with the start error (for example `NoSuchDriverException`) and prints no line.
 
@@ -378,7 +396,13 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 
 ## Next Steps
 
-- Run the tests in GitHub Actions on every pull request and every night
+Ideas, none of them started:
+
+- Check the formatting of the code in the build
+- Retry a scenario once, only after a browser error and never after a failed assertion
+- Publish the Allure report with its history
+- Accessibility checks with axe-core
+- Page-load checks for the slow demo user
 
 ## Learning Resources
 
