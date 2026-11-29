@@ -4,6 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 20 * * *"   # every night, 03:17 in Jakarta
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: "Cucumber tag expression, for example @smoke (empty runs the default scenarios)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -16,11 +24,12 @@ jobs:
   test:
     name: test (${{ matrix.browser }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 30 || 15 }}
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome]
+        # Pull requests and pushes run Chrome. The nightly and the manual run use all three browsers.
+        browser: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["chrome","firefox","edge"]' || '["chrome"]') }}
     env:
       BROWSER: ${{ matrix.browser }}
       HEADLESS: "true"
@@ -31,11 +40,20 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
+      # Ubuntu 24.04 blocks the sandbox of Edge. Allowing user namespaces keeps every browser sandboxed.
+      - name: Let the browsers use their own sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run the unit tests and the scenarios
         shell: bash
+        env:
+          TAGS: ${{ inputs.tags }}
         run: |
           mkdir -p target
-          ./mvnw -B -ntp test 2>&1 | tee target/mvn.log
+          args=()
+          if [ -n "${TAGS// /}" ]; then
+            args+=("-Dcucumber.filter.tags=(${TAGS}) and not @known_issue and not @wip")
+          fi
+          ./mvnw -B -ntp test "${args[@]}" 2>&1 | tee target/mvn.log
       - name: Write the job summary
         if: always()
         shell: bash
