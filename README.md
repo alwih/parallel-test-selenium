@@ -2,7 +2,7 @@
 
 A UI test project in Java that runs **Cucumber** scenarios in parallel on **TestNG** with Selenium WebDriver, built with **Maven**. The site under test is [SauceDemo](https://www.saucedemo.com), a demo shop made for test automation.
 
-Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails.
+Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. The browsers can also run on a Selenium Grid in Docker instead of on your machine. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails.
 
 ## Project Structure
 
@@ -12,6 +12,7 @@ parallel-test-selenium/
 │   └── maven-wrapper.properties           # Maven version used by ./mvnw (3.10.0)
 ├── mvnw, mvnw.cmd                         # Maven wrapper scripts (macOS/Linux, Windows)
 ├── pom.xml                                # Maven build: Selenium 4.52, TestNG 7.12, Cucumber 8.0, Allure 3.1, Java 17
+├── docker-compose.yml                     # Selenium Grid: a hub with a Chrome and a Firefox node (Edge behind a profile)
 ├── testng.xml                             # Suite: config unit tests, then the Cucumber scenarios (4 at a time)
 ├── testng-cross-browser.xml               # Suite: the Cucumber scenarios in Chrome, Firefox and Edge at once (2 each)
 └── src/test/
@@ -59,6 +60,7 @@ parallel-test-selenium/
 - **No Maven install needed**: the Maven wrapper (`./mvnw`) downloads Maven 3.10.0 on its first run
 - **Google Chrome**, the default browser. Firefox and Microsoft Edge are only needed for `-Dbrowser=firefox`, `-Dbrowser=edge` or the cross-browser suite. Selenium Manager, part of Selenium 4, downloads the matching drivers, and also downloads a browser that isn't installed into `~/.cache/selenium` (Firefox and Edge together take about 1.5 GB)
 - **Git** and an **internet connection** (the scenarios open saucedemo.com)
+- **Docker**, only to run on a Selenium Grid (see step 4 below). Nothing else needs it
 
 ## Setup Instructions
 
@@ -92,6 +94,17 @@ The wrapper downloads Maven, then Maven downloads Selenium, TestNG and Cucumber:
 ```
 
 On Windows, use `mvnw.cmd` instead of `./mvnw`.
+
+### 4. Install Docker (only for Grid runs)
+
+Skip this unless you want to run the browsers on a Selenium Grid. You need a Docker engine and the `docker compose` command. On macOS with Homebrew, Colima is a small way to get both:
+
+```bash
+brew install colima docker docker-compose
+colima start --cpu 4 --memory 8
+```
+
+The default Colima VM has 2 GB of memory, which is too little for several browsers at once. The Grid images are about 1 GB each, so the first start downloads a few GB.
 
 ## Running the Tests
 
@@ -201,6 +214,37 @@ Four at a time is about 1.7 times faster than one at a time for Chrome. The cros
 
 Every browser opens at 1366×768, headless or not, so pages lay out the same way in both modes. The after-scenario hook always runs and quits only a browser that actually started, so a browser that fails to start shows its real error.
 
+### On a Selenium Grid
+
+A [Selenium Grid](https://www.selenium.dev/documentation/grid/) is a hub that hands each new browser session to a node, a container with a browser in it. [docker-compose.yml](docker-compose.yml) starts a hub, a Chrome node (4 browsers at a time) and a Firefox node (2 at a time). The image versions are pinned. Start it and wait until it is ready:
+
+```bash
+docker compose up -d --wait
+```
+
+Run the same scenarios on it by giving the Grid's address:
+
+```bash
+./mvnw test -Dgrid.url=http://localhost:4444
+```
+
+```bash
+./mvnw test -Dsuite=testng-cross-browser.xml -Dgrid.url=http://localhost:4444 -Dheadless=true
+```
+
+Stop it when you are done:
+
+```bash
+docker compose down
+```
+
+- **Nothing else changes.** The scenarios, the log line and the Allure results are the same. The `[browser]` in the log line is the browser the node reports, and the session id is the Grid's. `-Dheadless` still works; the nodes have a virtual display, so you never see a window either way.
+- **How many browsers run at once = the smaller of your threads and the Grid's slots.** The Chrome node has 4 slots, the Firefox node 2. A scenario that finds no free slot waits at the hub; it doesn't fail. Add nodes with `docker compose up -d --scale chrome=2`.
+- **Edge is off by default.** Microsoft publishes Edge for Linux on amd64 only. On an amd64 machine, `docker compose --profile edge up -d --wait` adds an Edge node. On Apple Silicon it runs under emulation and the browser exits as soon as a session starts, so the Edge part of the cross-browser suite doesn't work there.
+- **A Grid on your laptop isn't faster than local browsers.** It uses the same CPU and memory. What it gives you is separation from your own browsers, and the way to add machines: nodes on other computers register with the same hub.
+- **The Grid is open to anyone who can reach it.** It has no login, so the compose file publishes the hub only on `127.0.0.1`.
+- To watch a node's browser, publish the node's port 7900 and open it in a browser (the noVNC password is `secret`). Add it only while debugging.
+
 ### Reports
 
 Every run writes [Allure](https://allurereport.org/) results to `target/allure-results`: one `*-result.json` per scenario, with its Gherkin steps as Allure steps, plus a few container files for the hooks. To read them as a report, install the [Allure command line](https://allurereport.org/docs/install/) and run:
@@ -273,6 +317,7 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
   1. a `-D` option on the Maven command, e.g. `-Dbrowser=firefox`
   2. an environment variable named after the key in upper case, with dots as underscores (`browser` → `BROWSER`, `base.url` → `BASE_URL`)
   3. the value in `config.properties`
+- **Grid**: the `grid.url` setting, empty by default. Empty runs the browsers on this machine. A URL such as `http://localhost:4444` runs them on that Selenium Grid; `GRID_URL` does the same.
 - **Browser**: the `browser` setting, `chrome` by default; `firefox` and `edge` also work. Any other value fails every scenario with `Unsupported browser`. Safari isn't supported: it runs one session at a time and has no headless mode.
 - **Site under test**: the `base.url` setting, `https://www.saucedemo.com`.
 - **Headless mode**: the `headless` setting, `false` by default (browsers open in a window). Any value other than `true` means a visible window, so a typo runs headed.
@@ -294,6 +339,15 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 
 **The first run of a browser takes minutes, or some scenarios fail while downloading?**
 - Selenium Manager downloads a browser or driver that is missing or newer than the cached one, and the first scenarios of that browser wait for it. A slow connection can time out the download and fail a few scenarios. Run once with `-Dbrowser=firefox` (and `edge`) to warm the cache before a cross-browser run, then run again.
+
+**`SessionNotCreatedException ... Connection error (POST http://localhost:4444/session)`?**
+- Nothing is listening at `grid.url`. Start the Grid with `docker compose up -d --wait`, and start Colima or Docker first if `docker` says it can't reach the daemon. Leave `grid.url` empty to run locally.
+
+**A Grid run hangs, or the scenarios start but nothing finishes?**
+- Open `http://localhost:4444` and look at the slots. The hub queues a session until a slot is free, for up to 300 seconds, and also queues one that no node can ever serve (for example `edge` with no Edge node). Add nodes, lower `-Ddataproviderthreadcount`, or start the node you need.
+
+**Grid sessions crash or the browsers vanish when many run at once?**
+- The Docker VM is out of memory. Give Colima more (`colima stop`, then `colima start --cpu 4 --memory 8` or more), or run fewer at once.
 
 **A scenario failed but has no `[browser] FAILED` line?**
 - The log line needs a running browser. When a browser fails to start, the scenario fails with the start error (for example `NoSuchDriverException`) and prints no line.
@@ -324,7 +378,6 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 
 ## Next Steps
 
-- Run the browsers on a Selenium Grid in Docker
 - Run the tests in GitHub Actions on every pull request and every night
 
 ## Learning Resources
