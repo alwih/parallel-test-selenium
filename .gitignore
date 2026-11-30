@@ -42,6 +42,7 @@ build/
 ### Test reports ###
 allure-results/
 allure-report/
+allure-history/
 
 ### Local-only docs and tooling ###
 docs/plan*.md
