@@ -260,7 +260,7 @@ docker compose down
 
 ### Retries
 
-A scenario that fails is run again once, but only when the failure is a browser problem and not a wrong result. [RetryPolicy](src/test/java/io/github/alwih/selenium/retry/RetryPolicy.java) looks at the whole chain of causes of the failure:
+A scenario that fails is run again once, but only when the failure is a browser problem and not a wrong result. This helps with a one-off error, such as a timeout that doesn't come back. It does not help when the browser misbehaves for minutes (see the click episode in Troubleshooting). [RetryPolicy](src/test/java/io/github/alwih/selenium/retry/RetryPolicy.java) looks at the whole chain of causes of the failure:
 
 - **An `AssertionError` anywhere in the chain: no retry.** The page showed something wrong, and a second run would show the same.
 - **Otherwise a Selenium `WebDriverException` in the chain: one retry.** That covers timeouts, stale elements, elements that can't be clicked and lost browser sessions.
@@ -268,6 +268,7 @@ A scenario that fails is run again once, but only when the failure is a browser 
 
 The second run starts a fresh browser. If it fails too, the scenario fails. A scenario is retried at most once, however many scenarios run at the same time.
 
+- **A retry doesn't end a Chrome click episode.** The second run starts right after the first, inside the same episode. In one Chrome run during an episode, 17 scenarios were retried and 19 scenarios still ended red, while the same suite passed in Firefox. A red Chrome run with many `[retry]` lines is that problem, not a new bug. The scenario-level retry is only for failures that don't last.
 - **A wrong locator is retried too.** `NoSuchElementException` is a `WebDriverException`, so a locator that matches nothing costs one extra run before the scenario fails. To skip it, treat that class like `AssertionError` in `RetryPolicy`.
 - **Only the suites in `testng.xml` and `testng-cross-browser.xml` retry.** The listener is registered there (see the `-Dtest` note above).
 - **What you see:** the first attempt prints its `[chrome] FAILED ...` line, then a line `[retry] <scenario> after <exception>: <message> thread=<thread>`, then the second attempt's `PASSED` or `FAILED` line. In Allure the scenario is one test: the last attempt is its result, and the first attempt sits under its retries with the error message. In GitHub Actions the job summary lists retried scenarios in their own block, with a warning annotation, and keeps only scenarios that ended red under the failures.
@@ -455,7 +456,7 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 - The login form didn't appear within `timeout.seconds` (10 by default). Check the internet connection, and check that `base.url` (or `BASE_URL`) points at SauceDemo. On a slow connection, raise it for one run with `-Dtimeout.seconds=20`.
 
 **A scenario fails on a click that did nothing, for example the logout scenario with `logout-sidebar-link ... to be clickable, but the element was not visible` or `Login page path expected [/] but found [/inventory.html]`, or a cart or checkout scenario with a wrong badge count or a page that never opens?**
-- It has failed in a stretch of consecutive runs, while headless Chrome stopped reacting to clicks after login for several minutes (Firefox kept working at the same time), and then passed again with no change. The cause isn't known; it looks like the site, not the test code. Retrying the clicks inside the scenario didn't help during such a stretch. Run it again a few minutes later.
+- It has failed in a stretch of consecutive runs, while headless Chrome stopped reacting to clicks after login for several minutes (Firefox kept working at the same time), and then passed again with no change. The cause isn't known; it looks like the site, not the test code. Retrying the clicks inside the scenario didn't help during such a stretch, and the scenario retry (see Retries) didn't help either, since its second run starts right after the first. Run it again a few minutes later.
 
 **A deleted feature file or step class still runs?**
 - Its compiled copy is still in `target/test-classes`. Run `./mvnw clean test`.
