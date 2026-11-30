@@ -129,6 +129,8 @@ jobs:
       # The result files have UUID names, so the three browsers do not overwrite each other;
       # the "browser" parameter on each result keeps them apart in the report.
       - name: Merge the results and build the report
+        env:
+          ALLURE_NO_ANALYTICS: "true"
         run: |
           mkdir allure-results
           cp results/*/allure-results/* allure-results/
