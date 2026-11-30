@@ -9,8 +9,10 @@ import org.openqa.selenium.WebElement;
 public class CheckoutOverviewPage extends BasePage {
 
     private static final By TITLE = By.cssSelector("[data-test='title']");
-    private static final By ITEM_NAME = By.cssSelector("[data-test='cart-list'] [data-test='inventory-item-name']");
-    private static final By ITEM_PRICE = By.cssSelector("[data-test='cart-list'] [data-test='inventory-item-price']");
+    private static final By ITEM_NAME =
+            By.cssSelector("[data-test='cart-list'] [data-test='inventory-item-name']");
+    private static final By ITEM_PRICE =
+            By.cssSelector("[data-test='cart-list'] [data-test='inventory-item-price']");
     private static final By ITEM_TOTAL = By.cssSelector("[data-test='subtotal-label']");
     private static final By TAX = By.cssSelector("[data-test='tax-label']");
     private static final By TOTAL = By.cssSelector("[data-test='total-label']");
@@ -33,7 +35,9 @@ public class CheckoutOverviewPage extends BasePage {
 
     public List<BigDecimal> itemPrices() {
         loaded();
-        return driver.findElements(ITEM_PRICE).stream().map(price -> parsePrice(price.getText())).toList();
+        return driver.findElements(ITEM_PRICE).stream()
+                .map(price -> parsePrice(price.getText()))
+                .toList();
     }
 
     public BigDecimal itemTotal() {
@@ -66,7 +70,8 @@ public class CheckoutOverviewPage extends BasePage {
         return parsePrice(text.substring(text.indexOf('$')));
     }
 
-    // the URL changes before the page renders and the info page's elements linger, so wait for this page's own button (an empty cart has no items to wait for)
+    // the URL changes before the page renders and the info page's elements linger, so wait for this
+    // page's own button (an empty cart has no items to wait for)
     private void loaded() {
         visible(FINISH);
     }

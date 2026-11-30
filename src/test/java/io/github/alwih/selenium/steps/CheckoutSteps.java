@@ -56,19 +56,25 @@ public class CheckoutSteps {
     @Then("I should see the checkout information page")
     public void shouldSeeInformationPage() {
         CheckoutInfoPage infoPage = new CheckoutInfoPage(DriverManager.get());
-        Assert.assertEquals(infoPage.currentPath(), "/checkout-step-one.html", "Checkout information page path");
-        Assert.assertEquals(infoPage.title(), "Checkout: Your Information", "Checkout information page title");
+        Assert.assertEquals(
+                infoPage.currentPath(),
+                "/checkout-step-one.html",
+                "Checkout information page path");
+        Assert.assertEquals(
+                infoPage.title(), "Checkout: Your Information", "Checkout information page title");
     }
 
     @Then("I should see the checkout error {string}")
     public void shouldSeeCheckoutError(String error) {
-        Assert.assertEquals(new CheckoutInfoPage(DriverManager.get()).error(), error, "Checkout error");
+        Assert.assertEquals(
+                new CheckoutInfoPage(DriverManager.get()).error(), error, "Checkout error");
     }
 
     @Then("I should see the order overview")
     public void shouldSeeOverview() {
         CheckoutOverviewPage overviewPage = new CheckoutOverviewPage(DriverManager.get());
-        Assert.assertEquals(overviewPage.currentPath(), "/checkout-step-two.html", "Order overview path");
+        Assert.assertEquals(
+                overviewPage.currentPath(), "/checkout-step-two.html", "Order overview path");
         Assert.assertEquals(overviewPage.title(), "Checkout: Overview", "Order overview title");
     }
 
@@ -77,14 +83,21 @@ public class CheckoutSteps {
         CheckoutOverviewPage overviewPage = new CheckoutOverviewPage(DriverManager.get());
         List<String> names = overviewPage.itemNames();
         List<BigDecimal> prices = overviewPage.itemPrices();
-        Assert.assertEquals(names, new ArrayList<>(cart.added.keySet()), "Products in the overview, found " + names);
-        Assert.assertEquals(prices, new ArrayList<>(cart.added.values()), "Prices in the overview, found " + prices);
+        Assert.assertEquals(
+                names,
+                new ArrayList<>(cart.added.keySet()),
+                "Products in the overview, found " + names);
+        Assert.assertEquals(
+                prices,
+                new ArrayList<>(cart.added.values()),
+                "Prices in the overview, found " + prices);
     }
 
     @Then("the item total should be the sum of the prices of the products I added")
     public void itemTotalShouldBeSumOfPrices() {
         BigDecimal sum = cart.added.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        assertSameAmount("Item total", new CheckoutOverviewPage(DriverManager.get()).itemTotal(), sum);
+        assertSameAmount(
+                "Item total", new CheckoutOverviewPage(DriverManager.get()).itemTotal(), sum);
     }
 
     @Then("the total should be the item total plus tax")
@@ -92,19 +105,27 @@ public class CheckoutSteps {
         CheckoutOverviewPage overviewPage = new CheckoutOverviewPage(DriverManager.get());
         BigDecimal itemTotal = overviewPage.itemTotal();
         BigDecimal tax = overviewPage.tax();
-        assertSameAmount("Total (item total " + itemTotal + " + tax " + tax + ")", overviewPage.total(), itemTotal.add(tax));
+        assertSameAmount(
+                "Total (item total " + itemTotal + " + tax " + tax + ")",
+                overviewPage.total(),
+                itemTotal.add(tax));
     }
 
     @Then("I should see the order confirmation")
     public void shouldSeeConfirmation() {
         CheckoutCompletePage completePage = new CheckoutCompletePage(DriverManager.get());
-        Assert.assertEquals(completePage.currentPath(), "/checkout-complete.html", "Order confirmation path");
-        Assert.assertEquals(completePage.title(), "Checkout: Complete!", "Order confirmation title");
-        Assert.assertEquals(completePage.header(), "Thank you for your order!", "Order confirmation header");
+        Assert.assertEquals(
+                completePage.currentPath(), "/checkout-complete.html", "Order confirmation path");
+        Assert.assertEquals(
+                completePage.title(), "Checkout: Complete!", "Order confirmation title");
+        Assert.assertEquals(
+                completePage.header(), "Thank you for your order!", "Order confirmation header");
     }
 
     // compareTo, not equals: 0 and 0.00 are different BigDecimals
     private void assertSameAmount(String what, BigDecimal actual, BigDecimal expected) {
-        Assert.assertTrue(actual.compareTo(expected) == 0, what + " expected " + expected + " but found " + actual);
+        Assert.assertTrue(
+                actual.compareTo(expected) == 0,
+                what + " expected " + expected + " but found " + actual);
     }
 }

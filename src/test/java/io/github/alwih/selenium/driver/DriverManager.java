@@ -6,8 +6,7 @@ public final class DriverManager {
 
     private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
 
-    private DriverManager() {
-    }
+    private DriverManager() {}
 
     public static void start(String browser) {
         DRIVER.set(DriverFactory.create(browser));

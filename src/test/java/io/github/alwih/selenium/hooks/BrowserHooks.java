@@ -24,10 +24,14 @@ public class BrowserHooks {
         Allure.parameter("browser", browser);
     }
 
-    // Each <test> in testng-cross-browser.xml names its browser; the default suite has no parameter and uses Config
+    // Each <test> in testng-cross-browser.xml names its browser; the default suite has no parameter
+    // and uses Config
     private String browser() {
         ITestResult result = Reporter.getCurrentTestResult();
-        String fromSuite = result == null ? null : result.getTestContext().getCurrentXmlTest().getParameter("browser");
+        String fromSuite =
+                result == null
+                        ? null
+                        : result.getTestContext().getCurrentXmlTest().getParameter("browser");
         return fromSuite != null ? fromSuite : Config.get("browser");
     }
 
@@ -37,7 +41,8 @@ public class BrowserHooks {
         try {
             if (driver != null) {
                 RemoteWebDriver remote = (RemoteWebDriver) driver;
-                System.out.printf("[%s] %s %s thread=%s session=%s %d ms%n",
+                System.out.printf(
+                        "[%s] %s %s thread=%s session=%s %d ms%n",
                         remote.getCapabilities().getBrowserName(),
                         scenario.isFailed() ? "FAILED" : "PASSED",
                         scenario.getName(),
@@ -45,7 +50,8 @@ public class BrowserHooks {
                         remote.getSessionId(),
                         System.currentTimeMillis() - start);
                 if (scenario.isFailed()) {
-                    scenario.attach(remote.getScreenshotAs(OutputType.BYTES), "image/png", "Screenshot");
+                    scenario.attach(
+                            remote.getScreenshotAs(OutputType.BYTES), "image/png", "Screenshot");
                     scenario.attach(remote.getCurrentUrl(), "text/plain", "URL");
                 }
             }

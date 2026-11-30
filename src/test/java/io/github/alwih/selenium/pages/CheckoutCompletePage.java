@@ -18,7 +18,8 @@ public class CheckoutCompletePage extends BasePage {
         return visible(TITLE).getText();
     }
 
-    // the URL changes before the page renders and the overview's title lingers, so reading the header doubles as the wait
+    // the URL changes before the page renders and the overview's title lingers, so reading the
+    // header doubles as the wait
     public String header() {
         return visible(HEADER).getText();
     }

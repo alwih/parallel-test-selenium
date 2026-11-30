@@ -23,14 +23,17 @@ public abstract class BasePage {
 
     protected BasePage(WebDriver driver) {
         this.driver = driver;
-        this.wait = new WebDriverWait(driver, Duration.ofSeconds(Long.parseLong(Config.get("timeout.seconds"))));
+        this.wait =
+                new WebDriverWait(
+                        driver, Duration.ofSeconds(Long.parseLong(Config.get("timeout.seconds"))));
     }
 
     public String currentPath() {
         return URI.create(driver.getCurrentUrl()).getPath();
     }
 
-    // the badge is absent when the cart is empty and is updated by the click itself, so no wait: callers wait for their page first
+    // the badge is absent when the cart is empty and is updated by the click itself, so no wait:
+    // callers wait for their page first
     public int cartCount() {
         List<WebElement> badge = driver.findElements(CART_BADGE);
         return badge.isEmpty() ? 0 : Integer.parseInt(badge.get(0).getText());

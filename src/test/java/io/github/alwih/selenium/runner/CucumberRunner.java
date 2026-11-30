@@ -5,9 +5,11 @@ import io.cucumber.testng.CucumberOptions;
 import org.testng.ITestContext;
 import org.testng.annotations.DataProvider;
 
-// cucumber-testng is deprecated for removal in Cucumber 8; we stay on TestNG while surefire 3.5.x runs testng.xml
+// cucumber-testng is deprecated for removal in Cucumber 8; we stay on TestNG while surefire 3.5.x
+// runs testng.xml
 @SuppressWarnings("removal")
-@CucumberOptions(features = "classpath:features",
+@CucumberOptions(
+        features = "classpath:features",
         glue = {"io.github.alwih.selenium.steps", "io.github.alwih.selenium.hooks"})
 public class CucumberRunner extends AbstractTestNGCucumberTests {
 

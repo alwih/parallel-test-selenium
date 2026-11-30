@@ -11,11 +11,16 @@ import org.openqa.selenium.support.ui.Select;
 public class InventoryPage extends BasePage {
 
     private static final By TITLE = By.cssSelector("[data-test='title']");
-    // scoped to the list: the product page reuses these data-test names and shows briefly while the list is still absent
-    private static final By ITEM_NAME = By.cssSelector("[data-test='inventory-list'] [data-test='inventory-item-name']");
-    private static final By ITEM_PRICE = By.cssSelector("[data-test='inventory-list'] [data-test='inventory-item-price']");
-    private static final By ITEM_IMAGE = By.cssSelector("[data-test='inventory-list'] [data-test$='-img']");
-    private static final By ITEM = By.cssSelector("[data-test='inventory-list'] [data-test='inventory-item']");
+    // scoped to the list: the product page reuses these data-test names and shows briefly while the
+    // list is still absent
+    private static final By ITEM_NAME =
+            By.cssSelector("[data-test='inventory-list'] [data-test='inventory-item-name']");
+    private static final By ITEM_PRICE =
+            By.cssSelector("[data-test='inventory-list'] [data-test='inventory-item-price']");
+    private static final By ITEM_IMAGE =
+            By.cssSelector("[data-test='inventory-list'] [data-test$='-img']");
+    private static final By ITEM =
+            By.cssSelector("[data-test='inventory-list'] [data-test='inventory-item']");
     private static final By ADD_BUTTON = By.cssSelector("[data-test^='add-to-cart']");
     private static final By REMOVE_BUTTON = By.cssSelector("[data-test^='remove']");
     private static final By SORT = By.cssSelector("[data-test='product-sort-container']");
@@ -30,7 +35,8 @@ public class InventoryPage extends BasePage {
         driver.get(Config.get("base.url") + "/inventory.html");
     }
 
-    // the URL changes before the page renders and the previous page's title lingers (checkout pages share the data-test), so wait for the sort menu first
+    // the URL changes before the page renders and the previous page's title lingers (checkout pages
+    // share the data-test), so wait for the sort menu first
     public String title() {
         visible(SORT);
         return visible(TITLE).getText();
