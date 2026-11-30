@@ -5,7 +5,7 @@
 
 A UI test project in Java that runs **Cucumber** scenarios in parallel on **TestNG** with Selenium WebDriver, built with **Maven**. The site under test is [SauceDemo](https://www.saucedemo.com), a demo shop made for test automation.
 
-Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. The browsers can also run on a Selenium Grid in Docker instead of on your machine. GitHub Actions runs the suite on every pull request, and every night in all three browsers, then publishes one Allure report with the history of earlier nights on GitHub Pages. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails.
+Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. The browsers can also run on a Selenium Grid in Docker instead of on your machine. GitHub Actions runs the suite on every pull request, and every night in all three browsers, then publishes one Allure report with the history of earlier nights on GitHub Pages. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails. A scenario that fails on a browser error, such as a timeout, runs again once in a fresh browser, and a failed assertion is never run again.
 
 ## Project Structure
 
@@ -21,7 +21,7 @@ parallel-test-selenium/
 │   └── lint.yml                           # GitHub Actions: format check and compiler warnings, no browsers
 ├── allurerc.mjs                           # Allure 3 settings for the published report: name, history file, the allure2 plugin
 ├── docker-compose.yml                     # Selenium Grid: a hub with a Chrome and a Firefox node (Edge behind a profile)
-├── testng.xml                             # Suite: config unit tests, then the Cucumber scenarios (4 at a time)
+├── testng.xml                             # Suite: unit tests, then the Cucumber scenarios (4 at a time), with the retry listener
 ├── testng-cross-browser.xml               # Suite: the Cucumber scenarios in Chrome, Firefox and Edge at once (2 each)
 └── src/test/
     ├── resources/
@@ -52,6 +52,11 @@ parallel-test-selenium/
         │   ├── CheckoutInfoPage.java      # Checkout step one: fill in the customer details, continue, cancel, read the error
         │   ├── CheckoutOverviewPage.java  # Checkout step two: products, item total, tax and total, finish, cancel
         │   └── CheckoutCompletePage.java  # Order confirmation: title, thank-you header, back home
+        ├── retry/
+        │   ├── RetryPolicy.java           # Which failures are worth a second run: a WebDriver error with no assertion in the cause chain
+        │   ├── RetryPolicyTest.java       # Unit tests for that rule (no browser)
+        │   ├── RetryOnWebDriverError.java # TestNG retry analyzer: one retry per scenario, prints a [retry] line
+        │   └── ScenarioRetryListener.java # Attaches the analyzer to the Cucumber scenarios only
         ├── runner/
         │   └── CucumberRunner.java        # TestNG entry point: hands scenarios out to parallel threads
         └── steps/
@@ -194,7 +199,7 @@ To run only the settings unit tests, or only the scenarios:
 ./mvnw test -Dtest=CucumberRunner
 ```
 
-`-Dtest` bypasses `testng.xml`, so its limit of 4 scenarios at once doesn't apply. Add `-Ddataproviderthreadcount=4` to keep it.
+`-Dtest` bypasses `testng.xml`, so its limit of 4 scenarios at once doesn't apply. Add `-Ddataproviderthreadcount=4` to keep it. The retry listener is registered in `testng.xml` too, so a `-Dtest` run doesn't retry anything.
 
 ### All three browsers at once
 
@@ -253,6 +258,21 @@ docker compose down
 - **The Grid is open to anyone who can reach it.** It has no login, so the compose file publishes the hub only on `127.0.0.1`.
 - To watch a node's browser, publish the node's port 7900 and open it in a browser (the noVNC password is `secret`). Add it only while debugging.
 
+### Retries
+
+A scenario that fails is run again once, but only when the failure is a browser problem and not a wrong result. [RetryPolicy](src/test/java/io/github/alwih/selenium/retry/RetryPolicy.java) looks at the whole chain of causes of the failure:
+
+- **An `AssertionError` anywhere in the chain: no retry.** The page showed something wrong, and a second run would show the same.
+- **Otherwise a Selenium `WebDriverException` in the chain: one retry.** That covers timeouts, stale elements, elements that can't be clicked and lost browser sessions.
+- **Anything else: no retry**, for example an undefined step.
+
+The second run starts a fresh browser. If it fails too, the scenario fails. A scenario is retried at most once, however many scenarios run at the same time.
+
+- **A wrong locator is retried too.** `NoSuchElementException` is a `WebDriverException`, so a locator that matches nothing costs one extra run before the scenario fails. To skip it, treat that class like `AssertionError` in `RetryPolicy`.
+- **Only the suites in `testng.xml` and `testng-cross-browser.xml` retry.** The listener is registered there (see the `-Dtest` note above).
+- **What you see:** the first attempt prints its `[chrome] FAILED ...` line, then a line `[retry] <scenario> after <exception>: <message> thread=<thread>`, then the second attempt's `PASSED` or `FAILED` line. In Allure the scenario is one test: the last attempt is its result, and the first attempt sits under its retries with the error message. In GitHub Actions the job summary lists retried scenarios in their own block, with a warning annotation, and keeps only scenarios that ended red under the failures.
+- **The counts include both attempts.** TestNG marks the failed first attempt as skipped, so a green build can print `Skipped: 1` for one retried scenario. Cucumber counts the two attempts as two scenarios, for example `5 scenarios (4 passed, 1 failed)` for 4 scenarios with 1 retried.
+
 ### Code style
 
 The build checks the format of the Java code and treats compiler warnings as errors, so `./mvnw test` stops before any browser starts when either fails.
@@ -276,7 +296,7 @@ The build checks the format of the Java code and treats compiler warnings as err
 - **Why one job per browser and not the cross-browser suite:** each browser gets a whole machine, and a failure names its job. `testng-cross-browser.xml` would put six browsers on one runner. That suite is for your own machine.
 - **Results:** every job uploads an artifact `results-<browser>` (kept 14 days) with the Allure results, the surefire reports and the Maven output. A failed scenario's screenshot and page URL are in the Allure results. The job summary shows the Cucumber summary, the `[browser] FAILED` lines and the browser versions of that machine. Failed scenarios also show as annotations on the run page.
 - **The report:** after the nightly run, and after a manual run with an empty `tags` field, the `report` job builds one Allure report from the results of all browsers and the `publish` job deploys it (see Published report below). A pull request, a push or a manual run with a tag never publishes, because a partial run would spoil the history. The report job also runs when a browser failed, since the failures are what you want to read.
-- **A red run isn't retried.** Read the summary first, then the artifact. The runner's browsers update every week or so, so a nightly failure with no code change can be a new browser version.
+- **A red run isn't run again as a whole.** Only a single scenario that failed on a browser error is retried (see Retries). Read the summary first, then the artifact. The runner's browsers update every week or so, so a nightly failure with no code change can be a new browser version.
 - **Edge needs one setting on the runner.** Ubuntu 24.04 blocks the sandbox Edge uses, so the workflow turns that block off (`sysctl`) before the tests. The browsers keep their sandbox.
 
 ### Reports
@@ -305,6 +325,8 @@ After the nightly run the report is at <https://alwih.github.io/parallel-test-se
 ## What Gets Tested
 
 **Run settings** (`ConfigTest`, 6 unit tests, no browser): a `-D` option beats an environment variable, which beats `config.properties`; `base.url` is looked up as the env var `BASE_URL`; a missing setting fails with its name; and `config.properties` provides `headless`.
+
+**Retry rule** (`RetryPolicyTest`, 11 unit tests, no browser): an assertion anywhere in the cause chain is never retried; a timeout, or a WebDriver error inside any wrapper, is; a locator that matches nothing is (it is a WebDriver error); plain Java errors, TestNG skips and `null` are not; and a cause chain that loops ends.
 
 **Login** ([login.feature](src/test/resources/features/login.feature), tagged `@login`, 9 scenarios). Every scenario starts on the login page and checks the URL path before what's on the page:
 
@@ -348,7 +370,7 @@ Checking out with an empty cart isn't asserted: the site lets it through, which 
 
 Opening a product as `problem_user` also misbehaves (often nothing happens, and sometimes another product opens), but that is random, so it isn't a scenario. Checkout as `problem_user` or `error_user` isn't recorded either: in headless Chrome, Selenium's clicks and typing had no effect on the pages of these two users, so a scenario can't get as far as the checkout.
 
-**Counts.** A default run has 36 scenarios: 21 `@positive`, 8 `@negative` and 7 `@edge`, plus the 6 unit tests, 42 TestNG tests in all. The 2 known-issue scenarios come on top when asked for with `-Dcucumber.filter.tags=@known_issue`. With `-Dsuite=testng-cross-browser.xml` the 36 scenarios run in each of the 3 browsers, 108 in all.
+**Counts.** A default run has 36 scenarios: 21 `@positive`, 8 `@negative` and 7 `@edge`, plus the 17 unit tests, 53 TestNG tests in all. The 2 known-issue scenarios come on top when asked for with `-Dcucumber.filter.tags=@known_issue`. With `-Dsuite=testng-cross-browser.xml` the 36 scenarios run in each of the 3 browsers, 108 in all.
 
 ## Modifying Test Data
 
@@ -408,6 +430,9 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 **The published report has one run only, or the trend is short?**
 - The history is read from the site at the start of each run. A run that finds no usable `history.jsonl` (first run, site down, damaged file) starts again with one entry. Look for the notice "No usable history on the site" in the report job.
 
+**The build is green, but the log says `Skipped: 1` or Cucumber counts a failed scenario?**
+- A scenario failed on a browser error and passed on its retry. Look for a `[retry]` line in the log. The first attempt counts as skipped in TestNG and as failed in Cucumber. If the same scenario shows up in the retried block often, look at that scenario or at the site before trusting a green build.
+
 **A scenario failed but has no `[browser] FAILED` line?**
 - The log line needs a running browser. When a browser fails to start, the scenario fails with the start error (for example `NoSuchDriverException`) and prints no line.
 
@@ -439,7 +464,6 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 
 Ideas, none of them started:
 
-- Retry a scenario once, only after a browser error and never after a failed assertion
 - Accessibility checks with axe-core
 - Page-load checks for the slow demo user
 
