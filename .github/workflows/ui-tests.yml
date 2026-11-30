@@ -94,3 +94,34 @@ jobs:
             target/mvn.log
           if-no-files-found: warn
           retention-days: 14
+
+  # One Allure report for the nightly run, built even when a browser failed (the failures are the point).
+  # Not for pull requests, pushes or a manual run with a tag filter: a partial run would pollute the history.
+  report:
+    name: Allure report
+    needs: test
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.tags == '')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+          path: results
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      # The result files have UUID names, so the three browsers do not overwrite each other;
+      # the "browser" parameter on each result keeps them apart in the report.
+      - name: Merge the results and build the report
+        run: |
+          mkdir allure-results
+          cp results/*/allure-results/* allure-results/
+          npx --yes allure@3.33.0 generate allure-results --output allure-report --report-name "UI tests"
+      - name: Upload the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: allure-report
+          path: allure-report
+          if-no-files-found: error
+          retention-days: 14
