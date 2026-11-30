@@ -59,14 +59,46 @@ jobs:
         if: always()
         shell: bash
         run: |
+          # A FAILED line directly followed by a [retry] line of the same thread is an attempt that
+          # was retried; a scenario that fails twice still ends with a FAILED line no [retry] follows.
+          retried=""
+          failed=""
+          if [ -f target/mvn.log ]; then
+            attempts=$(awk '
+              function thread(line) { match(line, /thread=[^ ]+/); return substr(line, RSTART, RLENGTH) }
+              /^\[[A-Za-z]+\] (FAILED|PASSED) / {
+                t = thread($0)
+                if (t in open) { print "failed " open[t]; delete open[t] }
+                if ($0 ~ /^\[[A-Za-z]+\] FAILED /) open[t] = $0
+                next
+              }
+              /^\[retry\] / {
+                t = thread($0)
+                if (t in open) { print "retried " $0; delete open[t] }
+                next
+              }
+              END { for (t in open) print "failed " open[t] }
+            ' target/mvn.log)
+            retried=$(grep '^retried ' <<< "$attempts" | cut -c9-300 || true)
+            failed=$(grep '^failed ' <<< "$attempts" | cut -c8-300 || true)
+          fi
           {
             echo "### UI tests in ${BROWSER}"
             echo
             if [ -f target/mvn.log ]; then
               echo '```'
               grep -E '^[0-9]+ scenarios? \(' target/mvn.log | tail -n 1 || echo "No Cucumber summary in the log"
-              grep -E '^\[[A-Za-z]+\] FAILED ' target/mvn.log | cut -c1-300 || true
+              if [ -n "$failed" ]; then printf '%s\n' "$failed"; fi
               echo '```'
+              if [ -n "$retried" ]; then
+                echo
+                echo "Cucumber counts every attempt, so a retried scenario is counted twice (failed, then passed)."
+                echo
+                echo "Retried after a WebDriver error:"
+                echo '```'
+                printf '%s\n' "$retried"
+                echo '```'
+              fi
             else
               echo "No Maven log: the build did not start."
             fi
@@ -78,11 +110,15 @@ jobs:
             microsoft-edge --version
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ -f target/mvn.log ]; then
-            grep -E '^\[[A-Za-z]+\] FAILED ' target/mvn.log | cut -c1-300 | head -n 10 | while IFS= read -r line; do
-              echo "::error title=Scenario failed::${line//%/%25}"
-            done || true
-          fi
+          annotate() {
+            if [ -n "$3" ]; then
+              head -n 10 <<< "$3" | while IFS= read -r line; do
+                echo "::$1 title=$2::${line//%/%25}"
+              done
+            fi
+          }
+          annotate warning "Scenario retried" "$retried" || true
+          annotate error "Scenario failed" "$failed" || true
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v7
