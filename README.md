@@ -5,7 +5,7 @@
 
 A UI test project in Java that runs **Cucumber** scenarios in parallel on **TestNG** with Selenium WebDriver, built with **Maven**. The site under test is [SauceDemo](https://www.saucedemo.com), a demo shop made for test automation.
 
-Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. The browsers can also run on a Selenium Grid in Docker instead of on your machine. GitHub Actions runs the suite on every pull request, and every night in all three browsers. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails.
+Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. The browsers can also run on a Selenium Grid in Docker instead of on your machine. GitHub Actions runs the suite on every pull request, and every night in all three browsers, then publishes one Allure report with the history of earlier nights on GitHub Pages. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails.
 
 ## Project Structure
 
@@ -17,8 +17,9 @@ parallel-test-selenium/
 ├── mvnw, mvnw.cmd                         # Maven wrapper scripts (macOS/Linux, Windows)
 ├── pom.xml                                # Maven build: Selenium 4.52, TestNG 7.12, Cucumber 8.0, Allure 3.1, Java 17, Spotless format check, compiler warnings as errors
 ├── .github/workflows/
-│   ├── ui-tests.yml                       # GitHub Actions: Firefox on every pull request, three browsers every night
+│   ├── ui-tests.yml                       # GitHub Actions: Firefox on every pull request, three browsers every night, then the Allure report on GitHub Pages
 │   └── lint.yml                           # GitHub Actions: format check and compiler warnings, no browsers
+├── allurerc.mjs                           # Allure 3 settings for the published report: name, history file, the allure2 plugin
 ├── docker-compose.yml                     # Selenium Grid: a hub with a Chrome and a Firefox node (Edge behind a profile)
 ├── testng.xml                             # Suite: config unit tests, then the Cucumber scenarios (4 at a time)
 ├── testng-cross-browser.xml               # Suite: the Cucumber scenarios in Chrome, Firefox and Edge at once (2 each)
@@ -274,6 +275,7 @@ The build checks the format of the Java code and treats compiler warnings as err
 - **Every night (20:17 UTC, 03:17 in Jakarta) and on demand:** one job per browser, `test (chrome)`, `test (firefox)` and `test (edge)`, each on its own machine. A failing browser doesn't stop the others. On demand means the **Run workflow** button on the Actions tab. Its optional `tags` field takes a Cucumber tag expression, for example `@smoke`. The scenarios tagged `@known_issue` or `@wip` stay out, whatever you type.
 - **Why one job per browser and not the cross-browser suite:** each browser gets a whole machine, and a failure names its job. `testng-cross-browser.xml` would put six browsers on one runner. That suite is for your own machine.
 - **Results:** every job uploads an artifact `results-<browser>` (kept 14 days) with the Allure results, the surefire reports and the Maven output. A failed scenario's screenshot and page URL are in the Allure results. The job summary shows the Cucumber summary, the `[browser] FAILED` lines and the browser versions of that machine. Failed scenarios also show as annotations on the run page.
+- **The report:** after the nightly run, and after a manual run with an empty `tags` field, the `report` job builds one Allure report from the results of all browsers and the `publish` job deploys it (see Published report below). A pull request, a push or a manual run with a tag never publishes, because a partial run would spoil the history. The report job also runs when a browser failed, since the failures are what you want to read.
 - **A red run isn't retried.** Read the summary first, then the artifact. The runner's browsers update every week or so, so a nightly failure with no code change can be a new browser version.
 - **Edge needs one setting on the runner.** Ubuntu 24.04 blocks the sandbox Edge uses, so the workflow turns that block off (`sysctl`) before the tests. The browsers keep their sandbox.
 
@@ -289,6 +291,16 @@ allure serve target/allure-results
 - **Every result has a `browser` parameter** (`chrome`, `firefox` or `edge`), so in a cross-browser run the same scenario from each browser is its own entry in the report instead of three runs collapsed into one.
 - **Results pile up.** A run adds to `target/allure-results` and never clears it, so a report built after several runs mixes them. Run `./mvnw clean test` (clean deletes `target/`) to start from an empty folder.
 - **Results are written with `-Dcucumber.filter.tags` too**, so a partial run gives a partial report.
+
+### Published report
+
+After the nightly run the report is at <https://alwih.github.io/parallel-test-selenium/>. It holds the scenarios of all three browsers, each browser as its own entry, with the screenshot and page URL of every failure. The same report is also an artifact `allure-report` on the run (kept 14 days).
+
+- **History:** the report folder carries `history.jsonl`. The next run downloads it from the site, builds the new report on top of it and publishes it again, keeping the last 30 runs. The first run, or a missing or damaged file, starts a new history instead of failing.
+- **Only the status trend uses the history.** The report is built with Allure's `allure2` plugin (set in [allurerc.mjs](allurerc.mjs)), and in the version pinned here that plugin keeps the duration, retry and category trends from older Allure metadata, not from `history.jsonl`.
+- **Why that plugin:** Allure 3's default report always loads a Google Analytics tag, with no setting to turn it off. The `allure2` plugin leaves it out when `ALLURE_NO_ANALYTICS=true`, which the workflow sets. The published files contain no tag; what a visitor's browser sends was not captured.
+- **To look at a report on your machine**, serve the folder over HTTP (it doesn't open from `file://`), for example `npx allure@3.33.0 generate target/allure-results --output allure-report` with an `allurerc.mjs` like this one, then `python3 -m http.server --directory allure-report`.
+- **One-time repository settings (in the browser):** Settings → Pages → Source: **GitHub Actions**, and Settings → Environments → `github-pages` → deployment branches: only `main`. Until then the publish job fails. Only a run on `main` publishes.
 
 ## What Gets Tested
 
@@ -390,6 +402,12 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 **A GitHub Actions run is red?**
 - Open the run, then the job summary: the `[browser] FAILED` lines name the scenarios. Download `results-<browser>` for the screenshot. If the failures are cart or checkout scenarios in Chrome (a nightly run) that click on something that doesn't react, it is probably the click problem described in the entry about a click that did nothing, and Firefox passes in the same minutes. Wait a few minutes and use **Re-run all jobs**. A red `test (firefox)` on a pull request is not that problem: look at the failing scenario.
 
+**The publish job fails, or the report site shows "404"?**
+- Pages isn't switched on for the repository, or the `github-pages` environment doesn't allow `main`. Do the two settings under Published report, then use **Run workflow** with an empty `tags` field.
+
+**The published report has one run only, or the trend is short?**
+- The history is read from the site at the start of each run. A run that finds no usable `history.jsonl` (first run, site down, damaged file) starts again with one entry. Look for the notice "No usable history on the site" in the report job.
+
 **A scenario failed but has no `[browser] FAILED` line?**
 - The log line needs a running browser. When a browser fails to start, the scenario fails with the start error (for example `NoSuchDriverException`) and prints no line.
 
@@ -422,7 +440,6 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 Ideas, none of them started:
 
 - Retry a scenario once, only after a browser error and never after a failed assertion
-- Publish the Allure report with its history
 - Accessibility checks with axe-core
 - Page-load checks for the slow demo user
 
