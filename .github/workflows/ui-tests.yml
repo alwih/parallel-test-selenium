@@ -143,3 +143,32 @@ jobs:
           path: allure-report
           if-no-files-found: error
           retention-days: 14
+      # The site root is this folder: history.jsonl in it is the file the restore step fetches from the live site.
+      - name: Package the report for GitHub Pages
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: allure-report
+
+  # One-time settings in the repository (browser, not code): Settings -> Pages -> Source: "GitHub Actions";
+  # Settings -> Environments -> github-pages -> deployment branches: only main.
+  # Only main publishes: the environment rule would refuse any other branch, and a branch run must not touch the site.
+  publish:
+    name: Publish to GitHub Pages
+    needs: report
+    if: ${{ !cancelled() && needs.report.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # Two deployments must not overlap, and a running one must not be cancelled halfway.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
