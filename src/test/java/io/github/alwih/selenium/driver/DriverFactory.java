@@ -26,20 +26,30 @@ final class DriverFactory {
 
     private static final Dimension WINDOW_SIZE = new Dimension(1366, 768);
 
-    // A DriverFinder keeps the first Selenium Manager answer. Concurrent Selenium Manager calls slow every
+    // A DriverFinder keeps the first Selenium Manager answer. Concurrent Selenium Manager calls
+    // slow every
     // start down, so each browser asks once and every later start reuses the answer.
-    private static final Map<String, DriverFinder> FINDERS = Map.of(
-            "chrome", new DriverFinder(ChromeDriverService.createDefaultService(), new ChromeOptions()),
-            "firefox", new DriverFinder(GeckoDriverService.createDefaultService(), new FirefoxOptions()),
-            "edge", new DriverFinder(EdgeDriverService.createDefaultService(), new EdgeOptions()));
+    private static final Map<String, DriverFinder> FINDERS =
+            Map.of(
+                    "chrome",
+                            new DriverFinder(
+                                    ChromeDriverService.createDefaultService(),
+                                    new ChromeOptions()),
+                    "firefox",
+                            new DriverFinder(
+                                    GeckoDriverService.createDefaultService(),
+                                    new FirefoxOptions()),
+                    "edge",
+                            new DriverFinder(
+                                    EdgeDriverService.createDefaultService(), new EdgeOptions()));
 
-    private DriverFactory() {
-    }
+    private DriverFactory() {}
 
     static WebDriver create(String browser) {
         DriverFinder finder = FINDERS.get(browser);
         if (finder == null) {
-            throw new IllegalArgumentException("Unsupported browser '" + browser + "', use chrome, firefox or edge");
+            throw new IllegalArgumentException(
+                    "Unsupported browser '" + browser + "', use chrome, firefox or edge");
         }
         String gridUrl = Config.get("grid.url").trim();
         WebDriver driver = gridUrl.isEmpty() ? local(browser, finder) : remote(browser, gridUrl);
@@ -47,15 +57,17 @@ final class DriverFactory {
         return driver;
     }
 
-    // The nodes of a Grid have their own browsers and drivers, so nothing is looked up on this machine
+    // The nodes of a Grid have their own browsers and drivers, so nothing is looked up on this
+    // machine
     private static WebDriver remote(String browser, String gridUrl) {
         List<String> args = headlessArgs();
-        MutableCapabilities options = switch (browser) {
-            case "chrome" -> new ChromeOptions().addArguments(args);
-            case "firefox" -> new FirefoxOptions().addArguments(args);
-            case "edge" -> new EdgeOptions().addArguments(args);
-            default -> throw new IllegalStateException("No options for " + browser);
-        };
+        MutableCapabilities options =
+                switch (browser) {
+                    case "chrome" -> new ChromeOptions().addArguments(args);
+                    case "firefox" -> new FirefoxOptions().addArguments(args);
+                    case "edge" -> new EdgeOptions().addArguments(args);
+                    default -> throw new IllegalStateException("No options for " + browser);
+                };
         URL url;
         try {
             url = URI.create(gridUrl).toURL();
@@ -83,21 +95,27 @@ final class DriverFactory {
                 if (browserPath != null) {
                     options.setBinary(browserPath);
                 }
-                yield new ChromeDriver(new ChromeDriverService.Builder().usingDriverExecutable(driverPath).build(), options);
+                yield new ChromeDriver(
+                        new ChromeDriverService.Builder().usingDriverExecutable(driverPath).build(),
+                        options);
             }
             case "firefox" -> {
                 FirefoxOptions options = new FirefoxOptions().addArguments(args);
                 if (browserPath != null) {
                     options.setBinary(browserPath);
                 }
-                yield new FirefoxDriver(new GeckoDriverService.Builder().usingDriverExecutable(driverPath).build(), options);
+                yield new FirefoxDriver(
+                        new GeckoDriverService.Builder().usingDriverExecutable(driverPath).build(),
+                        options);
             }
             case "edge" -> {
                 EdgeOptions options = new EdgeOptions().addArguments(args);
                 if (browserPath != null) {
                     options.setBinary(browserPath);
                 }
-                yield new EdgeDriver(new EdgeDriverService.Builder().usingDriverExecutable(driverPath).build(), options);
+                yield new EdgeDriver(
+                        new EdgeDriverService.Builder().usingDriverExecutable(driverPath).build(),
+                        options);
             }
             default -> throw new IllegalStateException("No driver for " + browser);
         };

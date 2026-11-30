@@ -43,7 +43,8 @@ public class CheckoutInfoPage extends BasePage {
         return visible(ERROR).getText();
     }
 
-    // the URL changes before the page renders and the previous page's elements linger, so wait for this page's own button (the overview also has cancel)
+    // the URL changes before the page renders and the previous page's elements linger, so wait for
+    // this page's own button (the overview also has cancel)
     private void loaded() {
         visible(CONTINUE);
     }

@@ -11,18 +11,23 @@ public class ConfigTest {
 
     @Test
     public void systemPropertyBeatsEnvAndFile() {
-        String value = Config.get("headless",
-                Map.of("headless", "from-d")::get,
-                Map.of("HEADLESS", "from-env")::get,
-                Map.of("headless", "from-file")::get);
+        String value =
+                Config.get(
+                        "headless",
+                        Map.of("headless", "from-d")::get,
+                        Map.of("HEADLESS", "from-env")::get,
+                        Map.of("headless", "from-file")::get);
         Assert.assertEquals(value, "from-d");
     }
 
     @Test
     public void envBeatsFile() {
-        String value = Config.get("headless", UNSET,
-                Map.of("HEADLESS", "from-env")::get,
-                Map.of("headless", "from-file")::get);
+        String value =
+                Config.get(
+                        "headless",
+                        UNSET,
+                        Map.of("HEADLESS", "from-env")::get,
+                        Map.of("headless", "from-file")::get);
         Assert.assertEquals(value, "from-env");
     }
 
@@ -40,13 +45,18 @@ public class ConfigTest {
 
     @Test
     public void missingKeyFailsWithItsName() {
-        IllegalStateException e = Assert.expectThrows(IllegalStateException.class,
-                () -> Config.get("base.url", UNSET, UNSET, UNSET));
-        Assert.assertTrue(e.getMessage().contains("'base.url'"), "Message without the key: " + e.getMessage());
+        IllegalStateException e =
+                Assert.expectThrows(
+                        IllegalStateException.class,
+                        () -> Config.get("base.url", UNSET, UNSET, UNSET));
+        Assert.assertTrue(
+                e.getMessage().contains("'base.url'"),
+                "Message without the key: " + e.getMessage());
     }
 
     @Test
     public void configFileProvidesHeadless() {
-        Assert.assertNotNull(Config.FILE.getProperty("headless"), "headless is missing from config.properties");
+        Assert.assertNotNull(
+                Config.FILE.getProperty("headless"), "headless is missing from config.properties");
     }
 }

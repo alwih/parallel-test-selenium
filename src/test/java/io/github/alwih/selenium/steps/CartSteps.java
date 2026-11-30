@@ -45,7 +45,8 @@ public class CartSteps {
         added.put(name, price);
     }
 
-    // the products added are the first ones listed, so the first product on the list or detail page is the first one added
+    // the products added are the first ones listed, so the first product on the list or detail page
+    // is the first one added
     @When("I remove the first added product from the {word} page")
     public void removeFirstAddedProductFrom(String page) {
         String name = added.keySet().iterator().next();
@@ -77,7 +78,10 @@ public class CartSteps {
 
     @Then("the cart badge should show {int}")
     public void cartBadgeShouldShow(int count) {
-        Assert.assertEquals(new InventoryPage(DriverManager.get()).cartCount(), count, "Cart badge (0 means no badge)");
+        Assert.assertEquals(
+                new InventoryPage(DriverManager.get()).cartCount(),
+                count,
+                "Cart badge (0 means no badge)");
     }
 
     @Then("the cart should be empty")
@@ -89,7 +93,9 @@ public class CartSteps {
 
     @Then("the product page should offer to remove it from the cart")
     public void productPageShouldOfferRemove() {
-        Assert.assertTrue(new ProductPage(DriverManager.get()).inCart(), "Product page shows Remove for a product in the cart");
+        Assert.assertTrue(
+                new ProductPage(DriverManager.get()).inCart(),
+                "Product page shows Remove for a product in the cart");
     }
 
     @Then("I should see the cart page")
@@ -104,7 +110,9 @@ public class CartSteps {
         CartPage cartPage = new CartPage(DriverManager.get());
         List<String> names = cartPage.itemNames();
         List<BigDecimal> prices = cartPage.itemPrices();
-        Assert.assertEquals(names, new ArrayList<>(added.keySet()), "Products in the cart, found " + names);
-        Assert.assertEquals(prices, new ArrayList<>(added.values()), "Prices in the cart, found " + prices);
+        Assert.assertEquals(
+                names, new ArrayList<>(added.keySet()), "Products in the cart, found " + names);
+        Assert.assertEquals(
+                prices, new ArrayList<>(added.values()), "Prices in the cart, found " + prices);
     }
 }

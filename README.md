@@ -1,6 +1,7 @@
 # Parallel Selenium Testing
 
 [![UI tests](https://github.com/alwih/parallel-test-selenium/actions/workflows/ui-tests.yml/badge.svg)](https://github.com/alwih/parallel-test-selenium/actions/workflows/ui-tests.yml)
+[![Lint](https://github.com/alwih/parallel-test-selenium/actions/workflows/lint.yml/badge.svg)](https://github.com/alwih/parallel-test-selenium/actions/workflows/lint.yml)
 
 A UI test project in Java that runs **Cucumber** scenarios in parallel on **TestNG** with Selenium WebDriver, built with **Maven**. The site under test is [SauceDemo](https://www.saucedemo.com), a demo shop made for test automation.
 
@@ -12,10 +13,12 @@ Each scenario runs on its own TestNG thread with its own browser. A Cucumber hoo
 parallel-test-selenium/
 ├── .mvn/wrapper/
 │   └── maven-wrapper.properties           # Maven version used by ./mvnw (3.10.0)
+├── .gitattributes                         # Line endings: LF everywhere, CRLF only for mvnw.cmd
 ├── mvnw, mvnw.cmd                         # Maven wrapper scripts (macOS/Linux, Windows)
-├── pom.xml                                # Maven build: Selenium 4.52, TestNG 7.12, Cucumber 8.0, Allure 3.1, Java 17
+├── pom.xml                                # Maven build: Selenium 4.52, TestNG 7.12, Cucumber 8.0, Allure 3.1, Java 17, Spotless format check, compiler warnings as errors
 ├── .github/workflows/
-│   └── ui-tests.yml                       # GitHub Actions: Firefox on every pull request, three browsers every night
+│   ├── ui-tests.yml                       # GitHub Actions: Firefox on every pull request, three browsers every night
+│   └── lint.yml                           # GitHub Actions: format check and compiler warnings, no browsers
 ├── docker-compose.yml                     # Selenium Grid: a hub with a Chrome and a Firefox node (Edge behind a profile)
 ├── testng.xml                             # Suite: config unit tests, then the Cucumber scenarios (4 at a time)
 ├── testng-cross-browser.xml               # Suite: the Cucumber scenarios in Chrome, Firefox and Edge at once (2 each)
@@ -249,7 +252,21 @@ docker compose down
 - **The Grid is open to anyone who can reach it.** It has no login, so the compose file publishes the hub only on `127.0.0.1`.
 - To watch a node's browser, publish the node's port 7900 and open it in a browser (the noVNC password is `secret`). Add it only while debugging.
 
+### Code style
+
+The build checks the format of the Java code and treats compiler warnings as errors, so `./mvnw test` stops before any browser starts when either fails.
+
+```bash
+./mvnw spotless:apply
+```
+
+- **Format:** [Spotless](https://github.com/diffplug/spotless/tree/main/plugin-maven) checks the code against google-java-format 1.28.0 in its AOSP style (4-space indent) at the start of every build, before anything compiles. When the check fails, it lists the files and shows the diff. `spotless:apply` rewrites them, then commit the result. 1.28.0 is the newest version that runs on Java 17. To skip the check for one run, add `-Dspotless.check.skip=true`.
+- **Warnings:** the compiler runs with `-Xlint:all -Werror`, so any warning fails the build. The `classfile` category is off, because it only fires on the Selenium jars. A warning you can't fix gets a `@SuppressWarnings` with a one-line reason, like `CucumberRunner` has for the deprecated `cucumber-testng`.
+- **Line endings:** [.gitattributes](.gitattributes) keeps every text file as LF, so a checkout on Windows doesn't show whole files as changed. Only `mvnw.cmd` is checked out with CRLF.
+
 ### In GitHub Actions
+
+[lint.yml](.github/workflows/lint.yml) is a separate, fast workflow without browsers. On every pull request and every push to `main` it runs `./mvnw test-compile`: the format check first, then the compile with warnings as errors. A red lint run means `spotless:apply` or a warning to fix, never a flaky test.
 
 [ui-tests.yml](.github/workflows/ui-tests.yml) runs the suite on GitHub's `ubuntu-latest` machines, which already have Chrome, Firefox and Edge. It needs no secrets.
 
@@ -349,6 +366,12 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 **`error: release version 17 not supported`?**
 - Maven is running on a JDK older than 17. Check with `./mvnw -v`, then install JDK 17 or later and point `JAVA_HOME` at it.
 
+**`The following files had format violations` from `spotless:check`?**
+- The code doesn't match the format. Run `./mvnw spotless:apply` and commit the change. See Code style above.
+
+**`warnings found and -Werror specified`?**
+- The compiler printed a warning, and warnings fail the build. Read the warning above this line and fix its cause. For a deprecation you can't avoid, add `@SuppressWarnings` with a one-line reason.
+
 **`NoSuchDriverException: Unable to obtain: geckodriver` (or `msedgedriver`)?**
 - Selenium Manager couldn't download Firefox or Edge, or its driver. Check the internet connection, or install the browser yourself.
 
@@ -398,7 +421,6 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 
 Ideas, none of them started:
 
-- Check the formatting of the code in the build
 - Retry a scenario once, only after a browser error and never after a failed assertion
 - Publish the Allure report with its history
 - Accessibility checks with axe-core
