@@ -104,6 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           pattern: results-*
@@ -111,13 +112,28 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
+      # The history is one file, history.jsonl, that every report carries along; allurerc.mjs says where Allure reads
+      # and appends it. A missing site (404, before the first deploy) or a damaged file starts a new history instead.
+      - name: Restore the history of the earlier runs
+        run: |
+          mkdir allure-history
+          file=allure-history/history.jsonl
+          if curl --fail --silent --show-error --location --max-time 30 --output "$file" \
+              https://alwih.github.io/parallel-test-selenium/history.jsonl \
+            && [ -s "$file" ] && jq -s -e 'all(type == "object")' "$file" > /dev/null; then
+            echo "Restored $(wc -l < "$file") earlier runs"
+          else
+            echo "::notice::No usable history on the site, starting a new one"
+            rm -f "$file"
+          fi
       # The result files have UUID names, so the three browsers do not overwrite each other;
       # the "browser" parameter on each result keeps them apart in the report.
       - name: Merge the results and build the report
         run: |
           mkdir allure-results
           cp results/*/allure-results/* allure-results/
-          npx --yes allure@3.33.0 generate allure-results --output allure-report --report-name "UI tests"
+          npx --yes allure@3.33.0 generate allure-results --output allure-report
+          cp allure-history/history.jsonl allure-report/
       - name: Upload the report
         uses: actions/upload-artifact@v7
         with:
