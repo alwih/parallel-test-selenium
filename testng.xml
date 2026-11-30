@@ -4,6 +4,7 @@
     <test name="Unit">
         <classes>
             <class name="io.github.alwih.selenium.config.ConfigTest"/>
+            <class name="io.github.alwih.selenium.retry.RetryPolicyTest"/>
         </classes>
     </test>
 
