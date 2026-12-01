@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tags:
-        description: "Cucumber tag expression, for example @smoke (empty runs the default scenarios)"
+        description: "Cucumber tag expression, for example @smoke (empty runs the default scenarios and the @non_functional ones, like the nightly run)"
         required: false
         default: ""
 
@@ -48,11 +48,15 @@ jobs:
         shell: bash
         env:
           TAGS: ${{ inputs.tags }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           mkdir -p target
           args=()
           if [ -n "${TAGS// /}" ]; then
             args+=("-Dcucumber.filter.tags=(${TAGS}) and not @known_issue and not @wip")
+          elif [ "$EVENT_NAME" = schedule ] || [ "$EVENT_NAME" = workflow_dispatch ]; then
+            # cucumber.properties also leaves out @non_functional (the a11y scans); the nightly and an empty manual run keep them in
+            args+=("-Dcucumber.filter.tags=not @known_issue and not @wip")
           fi
           ./mvnw -B -ntp test "${args[@]}" 2>&1 | tee target/mvn.log
       - name: Write the job summary
