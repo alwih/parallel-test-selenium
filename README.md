@@ -5,7 +5,7 @@
 
 A UI test project in Java that runs **Cucumber** scenarios in parallel on **TestNG** with Selenium WebDriver, built with **Maven**. The site under test is [SauceDemo](https://www.saucedemo.com), a demo shop made for test automation.
 
-Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. The browsers can also run on a Selenium Grid in Docker instead of on your machine. GitHub Actions runs the suite on every pull request, and every night in all three browsers, then publishes one Allure report with the history of earlier nights on GitHub Pages. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails. A scenario that fails on a browser error, such as a timeout, runs again once in a fresh browser, and a failed assertion is never run again.
+Each scenario runs on its own TestNG thread with its own browser. A Cucumber hook starts the browser through `DriverManager`, which keeps one WebDriver per thread in a `ThreadLocal`, and quits it when the scenario ends, so scenarios never share a browser or depend on each other. Steps talk to the site through page objects that wait for elements explicitly. So far the scenarios cover login (a successful login, rejected logins, logout, and a page that needs a session) the product list (names and prices, sorting, and the product page) the cart (adding and removing products, keeping them across pages and reloads, and an empty cart) and the checkout (completing an order and checking its totals, required customer fields, and cancelling). Two known issues of the `problem_user` demo account are recorded as scenarios that fail on purpose and are left out of the default run. They run in Chrome, Firefox or Edge, with or without a visible window, and one extra suite runs all three browsers at the same time. The browsers can also run on a Selenium Grid in Docker instead of on your machine. GitHub Actions runs the suite on every pull request, and every night in all three browsers, then publishes one Allure report with the history of earlier nights on GitHub Pages. Every run also writes Allure results: the steps of each scenario, and a screenshot and the page URL when one fails. A scenario that fails on a browser error, such as a timeout, runs again once in a fresh browser, and a failed assertion is never run again. Six accessibility scenarios scan the pages with axe-core. They stay out of a default run and out of the pull request check, and run in the nightly run.
 
 ## Project Structure
 
@@ -29,12 +29,16 @@ parallel-test-selenium/
     │   ├── cucumber.properties            # Cucumber defaults (summary and Allure output, no publish banner, tags left out of a default run)
     │   ├── allure.properties              # Where Allure writes its results (target/allure-results)
     │   └── features/
+    │       ├── accessibility.feature      # axe-core scans of the login, products, cart and checkout pages (left out of a default run)
     │       ├── login.feature              # Login, rejected logins, logout, session check
     │       ├── inventory.feature          # Product list, sorting, product page (standard_user)
     │       ├── cart.feature               # Add and remove products, cart across pages, empty cart and reload
     │       ├── checkout.feature           # Complete an order and check its totals, required customer fields, cancel
     │       └── inventory_problem_user.feature  # Known issues of problem_user (left out of a default run)
     └── java/io/github/alwih/selenium/
+        ├── a11y/
+        │   ├── AxeScan.java               # Runs axe-core with the WCAG A and AA tags on the current page, returns the failure text
+        │   └── AxeScanTest.java           # Unit tests for that text (no browser)
         ├── config/
         │   ├── Config.java                # Reads a setting: -D option, then env var, then config.properties
         │   └── ConfigTest.java            # Unit tests for that order (no browser)
@@ -60,6 +64,7 @@ parallel-test-selenium/
         ├── runner/
         │   └── CucumberRunner.java        # TestNG entry point: hands scenarios out to parallel threads
         └── steps/
+            ├── AccessibilitySteps.java    # The step that scans the current page
             ├── LoginSteps.java            # Login page steps
             ├── InventorySteps.java        # Products page, product list and product page steps
             ├── CartSteps.java             # Cart steps; records what the scenario added to compare with the cart page
@@ -137,12 +142,13 @@ It has the browser name reported by the running browser, the result, the scenari
 
 ### Tags
 
-Every feature has an area tag (`@login`, `@inventory`, `@cart`, `@checkout`) and every scenario one intent tag (`@positive`, `@negative` or `@edge`). `@smoke` marks the main happy path of an area. Two more tags mark scenarios that are not ready for a normal run:
+Every feature has an area tag (`@login`, `@inventory`, `@cart`, `@checkout`) and every scenario one intent tag (`@positive`, `@negative` or `@edge`). `@smoke` marks the main happy path of an area. Three more tags mark scenarios that are not part of a normal run:
 
 - `@known_issue`: the site behaves wrongly. The scenario asserts the correct behavior, so it fails, and its description says what the site does instead.
 - `@wip`: a scenario still being written.
+- `@non_functional`: a check on how the site is built and not on what it does, such as the accessibility scans (also tagged `@a11y`). It passes or fails like any scenario, but it is kept out of the pull request check and the default run, and the nightly run includes it.
 
-[cucumber.properties](src/test/resources/cucumber.properties) sets `cucumber.filter.tags=not @known_issue and not @wip`, so a normal run skips both. To run only the scenarios with a given [tag expression](https://cucumber.io/docs/cucumber/api/#tag-expressions), pass it with `-D`:
+[cucumber.properties](src/test/resources/cucumber.properties) sets `cucumber.filter.tags=not @known_issue and not @wip and not @non_functional`, so a normal run skips all three. To run only the scenarios with a given [tag expression](https://cucumber.io/docs/cucumber/api/#tag-expressions), pass it with `-D`:
 
 ```bash
 ./mvnw test -Dcucumber.filter.tags="@smoke"
@@ -274,6 +280,21 @@ The second run starts a fresh browser. If it fails too, the scenario fails. A sc
 - **What you see:** the first attempt prints its `[chrome] FAILED ...` line, then a line `[retry] <scenario> after <exception>: <message> thread=<thread>`, then the second attempt's `PASSED` or `FAILED` line. In Allure the scenario is one test: the last attempt is its result, and the first attempt sits under its retries with the error message. In GitHub Actions the job summary lists retried scenarios in their own block, with a warning annotation, and keeps only scenarios that ended red under the failures.
 - **The counts include both attempts.** TestNG marks the failed first attempt as skipped, so a green build can print `Skipped: 1` for one retried scenario. Cucumber counts the two attempts as two scenarios, for example `5 scenarios (4 passed, 1 failed)` for 4 scenarios with 1 retried.
 
+### Accessibility checks
+
+[accessibility.feature](src/test/resources/features/accessibility.feature) scans six pages with [axe-core](https://github.com/dequelabs/axe-core) (library `axe-core:selenium` 4.14.0, which bundles axe-core 4.14.0 and needs no network): login, products, cart, checkout information, order overview and order confirmation. Run them on their own with:
+
+```bash
+./mvnw test -Dcucumber.filter.tags="@non_functional"
+```
+
+- **What fails a scenario:** any violation of a WCAG 2.0 or 2.1 level A or AA rule, whatever its impact, and also a scan that errored (axe reports that as an error, not as a clean page). The failure text lists each violation as `rule (impact) help-URL`, then the CSS target and HTML of each element. The page is named by the scenario, and the hook attaches the URL.
+- **What doesn't:** axe's best-practice rules, and its "incomplete" results (things it can't decide, such as a colour contrast over a pseudo-element). SauceDemo has two best-practice findings that the site isn't likely to fix: no `h1` on any page (`page-has-heading-one`) and the login logo outside a landmark (`region`). They are not asserted.
+- **State today:** all six pages pass in Chrome, Firefox and Edge, with no violation of any impact. The scans add about 8 seconds to a Chrome run and about 13 to a Firefox run.
+- **Where they run:** not in the default run and not in the pull request check (see Tags). The nightly run and a manual run with an empty `tags` field include them, so the Allure report has them next to the other scenarios.
+- **An accessibility failure isn't retried**, because it is an assertion (see Retries).
+- **A scan covers what the page shows at that moment.** The scenario waits for the page first, but a menu or a dialog that is closed isn't scanned.
+
 ### Code style
 
 The build checks the format of the Java code and treats compiler warnings as errors, so `./mvnw test` stops before any browser starts when either fails.
@@ -293,7 +314,7 @@ The build checks the format of the Java code and treats compiler warnings as err
 [ui-tests.yml](.github/workflows/ui-tests.yml) runs the suite on GitHub's `ubuntu-latest` machines, which already have Chrome, Firefox and Edge. It needs no secrets.
 
 - **On every pull request and every push to `main`:** one job, `test (firefox)`: the unit tests and the default scenarios in headless Firefox. The same as `./mvnw test -Dbrowser=firefox -Dheadless=true`. A newer push to the same pull request cancels the older run. It is Firefox and not Chrome because headless Chrome sometimes has windows of a few minutes in which its clicks do nothing (see the troubleshooting entry below), and a pull request would turn red for no reason. Chrome still runs every night.
-- **Every night (20:17 UTC, 03:17 in Jakarta) and on demand:** one job per browser, `test (chrome)`, `test (firefox)` and `test (edge)`, each on its own machine. A failing browser doesn't stop the others. On demand means the **Run workflow** button on the Actions tab. Its optional `tags` field takes a Cucumber tag expression, for example `@smoke`. The scenarios tagged `@known_issue` or `@wip` stay out, whatever you type.
+- **Every night (20:17 UTC, 03:17 in Jakarta) and on demand:** one job per browser, `test (chrome)`, `test (firefox)` and `test (edge)`, each on its own machine. A failing browser doesn't stop the others. On demand means the **Run workflow** button on the Actions tab. Its optional `tags` field takes a Cucumber tag expression, for example `@smoke`. The scenarios tagged `@known_issue` or `@wip` stay out, whatever you type. The nightly run, and a manual run with an empty `tags` field, also run the `@non_functional` scenarios (the accessibility scans); a pull request or a push doesn't. Type `@non_functional` to run only those.
 - **Why one job per browser and not the cross-browser suite:** each browser gets a whole machine, and a failure names its job. `testng-cross-browser.xml` would put six browsers on one runner. That suite is for your own machine.
 - **Results:** every job uploads an artifact `results-<browser>` (kept 14 days) with the Allure results, the surefire reports and the Maven output. A failed scenario's screenshot and page URL are in the Allure results. The job summary shows the Cucumber summary, the `[browser] FAILED` lines and the browser versions of that machine. Failed scenarios also show as annotations on the run page.
 - **The report:** after the nightly run, and after a manual run with an empty `tags` field, the `report` job builds one Allure report from the results of all browsers and the `publish` job deploys it (see Published report below). A pull request, a push or a manual run with a tag never publishes, because a partial run would spoil the history. The report job also runs when a browser failed, since the failures are what you want to read.
@@ -371,7 +392,9 @@ Checking out with an empty cart isn't asserted: the site lets it through, which 
 
 Opening a product as `problem_user` also misbehaves (often nothing happens, and sometimes another product opens), but that is random, so it isn't a scenario. Checkout as `problem_user` or `error_user` isn't recorded either: in headless Chrome, Selenium's clicks and typing had no effect on the pages of these two users, so a scenario can't get as far as the checkout.
 
-**Counts.** A default run has 36 scenarios: 21 `@positive`, 8 `@negative` and 7 `@edge`, plus the 17 unit tests, 53 TestNG tests in all. The 2 known-issue scenarios come on top when asked for with `-Dcucumber.filter.tags=@known_issue`. With `-Dsuite=testng-cross-browser.xml` the 36 scenarios run in each of the 3 browsers, 108 in all.
+**Accessibility** ([accessibility.feature](src/test/resources/features/accessibility.feature), tagged `@non_functional @a11y`, 6 scenarios, not part of a default run, see Accessibility checks above). Each one reaches its page with the steps of the other features, checks that it is on that page, and scans it. `AxeScanTest` (4 unit tests, no browser) covers the failure text: a clean page, one violation, long HTML cut short, and a scan that errored.
+
+**Counts.** A default run has 36 scenarios: 21 `@positive`, 8 `@negative` and 7 `@edge`, plus the 21 unit tests, 57 TestNG tests in all. The 6 accessibility scenarios come on top in the nightly run, 42 scenarios in all, or when asked for with `-Dcucumber.filter.tags=@non_functional`. The 2 known-issue scenarios come on top when asked for with `-Dcucumber.filter.tags=@known_issue`. With `-Dsuite=testng-cross-browser.xml` the 36 scenarios run in each of the 3 browsers, 108 in all.
 
 ## Modifying Test Data
 
@@ -434,6 +457,9 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 **The build is green, but the log says `Skipped: 1` or Cucumber counts a failed scenario?**
 - A scenario failed on a browser error and passed on its retry. Look for a `[retry]` line in the log. The first attempt counts as skipped in TestNG and as failed in Cucumber. If the same scenario shows up in the retried block often, look at that scenario or at the site before trusting a green build.
 
+**An accessibility scenario fails?**
+- Read the failure text: each block is `rule (impact) help-URL`, followed by the CSS target and HTML of the elements. Open the help URL for what the rule wants. The scenario name says which page, and the Allure result carries the URL and a screenshot. If the text starts with `The axe scan failed`, the scan itself broke (for example a selector that matches nothing), and nothing was checked.
+
 **A scenario failed but has no `[browser] FAILED` line?**
 - The log line needs a running browser. When a browser fails to start, the scenario fails with the start error (for example `NoSuchDriverException`) and prints no line.
 
@@ -465,7 +491,6 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 
 Ideas, none of them started:
 
-- Accessibility checks with axe-core
 - Page-load checks for the slow demo user
 
 ## Learning Resources
