@@ -15,6 +15,7 @@
         <testng.version>7.12.0</testng.version>
         <cucumber.version>8.0.4</cucumber.version>
         <allure.version>3.1.1</allure.version>
+        <axe.version>4.14.0</axe.version>
         <spotless.version>3.11.0</spotless.version>
         <google-java-format.version>1.28.0</google-java-format.version>
         <suite>testng.xml</suite>
@@ -55,6 +56,18 @@
             <artifactId>allure-cucumber8-jvm</artifactId>
             <version>${allure.version}</version>
             <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.deque.html.axe-core</groupId>
+            <artifactId>selenium</artifactId>
+            <version>${axe.version}</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.github.bonigarcia</groupId>
+                    <artifactId>webdrivermanager</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
     </dependencies>
 
