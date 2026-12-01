@@ -9,6 +9,7 @@
         <classes>
             <class name="io.github.alwih.selenium.config.ConfigTest"/>
             <class name="io.github.alwih.selenium.retry.RetryPolicyTest"/>
+            <class name="io.github.alwih.selenium.a11y.AxeScanTest"/>
         </classes>
     </test>
 
