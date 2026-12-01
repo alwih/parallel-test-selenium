@@ -31,6 +31,7 @@ parallel-test-selenium/
     │   └── features/
     │       ├── accessibility.feature      # axe-core scans of the login, products, cart and checkout pages (left out of a default run)
     │       ├── login.feature              # Login, rejected logins, logout, session check
+    │       ├── performance.feature        # Login time of performance_glitch_user against a limit (left out of a default run)
     │       ├── inventory.feature          # Product list, sorting, product page (standard_user)
     │       ├── cart.feature               # Add and remove products, cart across pages, empty cart and reload
     │       ├── checkout.feature           # Complete an order and check its totals, required customer fields, cancel
@@ -66,6 +67,7 @@ parallel-test-selenium/
         └── steps/
             ├── AccessibilitySteps.java    # The step that scans the current page
             ├── LoginSteps.java            # Login page steps
+            ├── PerformanceSteps.java      # Times a login and compares it with a limit
             ├── InventorySteps.java        # Products page, product list and product page steps
             ├── CartSteps.java             # Cart steps; records what the scenario added to compare with the cart page
             ├── CheckoutSteps.java         # Checkout steps; compares the overview and the totals with what was added
@@ -146,7 +148,7 @@ Every feature has an area tag (`@login`, `@inventory`, `@cart`, `@checkout`) and
 
 - `@known_issue`: the site behaves wrongly. The scenario asserts the correct behavior, so it fails, and its description says what the site does instead.
 - `@wip`: a scenario still being written.
-- `@non_functional`: a check on how the site is built and not on what it does, such as the accessibility scans (also tagged `@a11y`). It passes or fails like any scenario, but it is kept out of the pull request check and the default run, and the nightly run includes it.
+- `@non_functional`: a check on how the site is built and not on what it does, such as the accessibility scans (also tagged `@a11y`) and the login time check (also tagged `@performance`). It passes or fails like any scenario, but it is kept out of the pull request check and the default run, and the nightly run includes it.
 
 [cucumber.properties](src/test/resources/cucumber.properties) sets `cucumber.filter.tags=not @known_issue and not @wip and not @non_functional`, so a normal run skips all three. To run only the scenarios with a given [tag expression](https://cucumber.io/docs/cucumber/api/#tag-expressions), pass it with `-D`:
 
@@ -285,7 +287,7 @@ The second run starts a fresh browser. If it fails too, the scenario fails. A sc
 [accessibility.feature](src/test/resources/features/accessibility.feature) scans six pages with [axe-core](https://github.com/dequelabs/axe-core) (library `axe-core:selenium` 4.14.0, which bundles axe-core 4.14.0 and needs no network): login, products, cart, checkout information, order overview and order confirmation. Run them on their own with:
 
 ```bash
-./mvnw test -Dcucumber.filter.tags="@non_functional"
+./mvnw test -Dcucumber.filter.tags="@a11y"
 ```
 
 - **What fails a scenario:** any violation of a WCAG 2.0 or 2.1 level A or AA rule, whatever its impact, and also a scan that errored (axe reports that as an error, not as a clean page). The failure text lists each violation as `rule (impact) help-URL`, then the CSS target and HTML of each element. The page is named by the scenario, and the hook attaches the URL.
@@ -294,6 +296,21 @@ The second run starts a fresh browser. If it fails too, the scenario fails. A sc
 - **Where they run:** not in the default run and not in the pull request check (see Tags). The nightly run and a manual run with an empty `tags` field include them, so the Allure report has them next to the other scenarios.
 - **An accessibility failure isn't retried**, because it is an assertion (see Retries).
 - **A scan covers what the page shows at that moment.** The scenario waits for the page first, but a menu or a dialog that is closed isn't scanned.
+
+### Performance checks
+
+[performance.feature](src/test/resources/features/performance.feature) (tagged `@non_functional @performance`) logs in as `performance_glitch_user` and checks that the products page appears within 8 seconds. Run it on its own with:
+
+```bash
+./mvnw test -Dcucumber.filter.tags="@performance"
+```
+
+- **What it measures:** the time from the start of the login (the click) until the products page is shown, read with a clock in the test, because the login doesn't load a new page that the browser could time. Chrome sometimes returns from the click at once and Firefox waits for the page, so the step times the whole action and not the click.
+- **Why 8 seconds:** this demo user has a fixed delay of about 5 seconds on the products page (5.04 to 5.15 s in Chrome and Firefox over 6 runs each, against 0.03 to 0.13 s for `standard_user`). 8 seconds leaves about 3 seconds for a slow runner. It stays under the 10-second wait timeout (`timeout.seconds`), so a slower login fails the check with `Login took N ms, the limit is 8 s` and not with a timeout. The limit is the number in the feature text.
+- **What it catches:** a login that takes much longer than the known delay. It doesn't catch a small slowdown: the limit is generous on purpose, because SauceDemo is a public site and the runners' speed varies.
+- **Only the login:** the product page, the cart and the checkout pages took 0.02 to 0.07 s for this user. Its checkout in headless Chrome often loses the last name and postal code while it types, so a full-order scenario for this user would fail at random.
+- **Where it runs:** like the accessibility scans (see Tags and the nightly run above): not in the default run and not in the pull request check, in the nightly run and in a manual run with an empty `tags` field.
+- **A slow login fails the check and isn't retried**, because it is an assertion (see Retries).
 
 ### Code style
 
@@ -314,7 +331,7 @@ The build checks the format of the Java code and treats compiler warnings as err
 [ui-tests.yml](.github/workflows/ui-tests.yml) runs the suite on GitHub's `ubuntu-latest` machines, which already have Chrome, Firefox and Edge. It needs no secrets.
 
 - **On every pull request and every push to `main`:** one job, `test (firefox)`: the unit tests and the default scenarios in headless Firefox. The same as `./mvnw test -Dbrowser=firefox -Dheadless=true`. A newer push to the same pull request cancels the older run. It is Firefox and not Chrome because headless Chrome sometimes has windows of a few minutes in which its clicks do nothing (see the troubleshooting entry below), and a pull request would turn red for no reason. Chrome still runs every night.
-- **Every night (20:17 UTC, 03:17 in Jakarta) and on demand:** one job per browser, `test (chrome)`, `test (firefox)` and `test (edge)`, each on its own machine. A failing browser doesn't stop the others. On demand means the **Run workflow** button on the Actions tab. Its optional `tags` field takes a Cucumber tag expression, for example `@smoke`. The scenarios tagged `@known_issue` or `@wip` stay out, whatever you type. The nightly run, and a manual run with an empty `tags` field, also run the `@non_functional` scenarios (the accessibility scans); a pull request or a push doesn't. Type `@non_functional` to run only those.
+- **Every night (20:17 UTC, 03:17 in Jakarta) and on demand:** one job per browser, `test (chrome)`, `test (firefox)` and `test (edge)`, each on its own machine. A failing browser doesn't stop the others. On demand means the **Run workflow** button on the Actions tab. Its optional `tags` field takes a Cucumber tag expression, for example `@smoke`. The scenarios tagged `@known_issue` or `@wip` stay out, whatever you type. The nightly run, and a manual run with an empty `tags` field, also run the `@non_functional` scenarios (the accessibility scans and the login time check); a pull request or a push doesn't. Type `@non_functional` to run only those.
 - **Why one job per browser and not the cross-browser suite:** each browser gets a whole machine, and a failure names its job. `testng-cross-browser.xml` would put six browsers on one runner. That suite is for your own machine.
 - **Results:** every job uploads an artifact `results-<browser>` (kept 14 days) with the Allure results, the surefire reports and the Maven output. A failed scenario's screenshot and page URL are in the Allure results. The job summary shows the Cucumber summary, the `[browser] FAILED` lines and the browser versions of that machine. Failed scenarios also show as annotations on the run page.
 - **The report:** after the nightly run, and after a manual run with an empty `tags` field, the `report` job builds one Allure report from the results of all browsers and the `publish` job deploys it (see Published report below). A pull request, a push or a manual run with a tag never publishes, because a partial run would spoil the history. The report job also runs when a browser failed, since the failures are what you want to read.
@@ -394,7 +411,9 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 
 **Accessibility** ([accessibility.feature](src/test/resources/features/accessibility.feature), tagged `@non_functional @a11y`, 6 scenarios, not part of a default run, see Accessibility checks above). Each one reaches its page with the steps of the other features, checks that it is on that page, and scans it. `AxeScanTest` (4 unit tests, no browser) covers the failure text: a clean page, one violation, long HTML cut short, and a scan that errored.
 
-**Counts.** A default run has 36 scenarios: 21 `@positive`, 8 `@negative` and 7 `@edge`, plus the 21 unit tests, 57 TestNG tests in all. The 6 accessibility scenarios come on top in the nightly run, 42 scenarios in all, or when asked for with `-Dcucumber.filter.tags=@non_functional`. The 2 known-issue scenarios come on top when asked for with `-Dcucumber.filter.tags=@known_issue`. With `-Dsuite=testng-cross-browser.xml` the 36 scenarios run in each of the 3 browsers, 108 in all.
+**Performance** ([performance.feature](src/test/resources/features/performance.feature), tagged `@non_functional @performance`, 1 scenario, not part of a default run, see Performance checks above). It logs in as `performance_glitch_user` and fails when the products page takes longer than 8 seconds.
+
+**Counts.** A default run has 36 scenarios: 21 `@positive`, 8 `@negative` and 7 `@edge`, plus the 21 unit tests, 57 TestNG tests in all. The 6 accessibility scenarios and the 1 performance scenario come on top in the nightly run, 43 scenarios in all, or when asked for with `-Dcucumber.filter.tags=@non_functional`. The 2 known-issue scenarios come on top when asked for with `-Dcucumber.filter.tags=@known_issue`. With `-Dsuite=testng-cross-browser.xml` the 36 scenarios run in each of the 3 browsers, 108 in all.
 
 ## Modifying Test Data
 
@@ -489,9 +508,9 @@ Opening a product as `problem_user` also misbehaves (often nothing happens, and 
 
 ## Next Steps
 
-Ideas, none of them started:
+Nothing is planned. Ideas, none of them started:
 
-- Page-load checks for the slow demo user
+- Page-load checks for the pages after the login, if the site ever gets slow there
 
 ## Learning Resources
 
